@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block title %}사용자 매뉴얼 · PCB 검사·이송 관제{% endblock %}
+
+{% block content %}
+<!-- 페이지 제목 -->
+<div class="page-head">
+  <div>
+    <div class="label">도움말</div>
+    <h1 class="page-title">사용자 매뉴얼</h1>
+  </div>
+  <span class="small muted">최종 수정일 2026-11-25</span>
+</div>
+
+<div class="manual">
+
+  <!-- 목차 (넓은 화면에서는 스크롤해도 따라옴) -->
+  <nav class="card manual-toc" aria-label="매뉴얼 목차">
+    <div class="label">목차</div>
+    <ol>
+      <li><a href="#m-start">시작하기</a></li>
+      <li><a href="#m-read">화면 읽는 법</a></li>
+      <li><a href="#m-tabs">탭별 안내</a></li>
+      <li><a href="#m-buttons">버튼 사용법</a></li>
+      <li><a href="#m-estop" class="toc-danger">비상 정지</a></li>
+      <li><a href="#m-trouble">문제가 생겼을 때</a></li>
+      <li><a href="#m-terms">용어 정리</a></li>
+      <li><a href="#m-contacts">담당자 안내</a></li>
+    </ol>
+  </nav>
+
+  <div class="manual-body">
+
+    <!-- 1. 시작하기 -->
+    <section class="card card-pad manual-section" id="m-start">
+      <h2 class="card-title">1. 시작하기</h2>
+      <p>이 화면은 <strong>PCB 검사부터 하역까지의 공정을 한눈에 보는 관제 화면</strong>이에요.
+        장비를 직접 조작하기보다 "지금 공정이 어떻게 돌아가고 있는지" 보는 데 초점을 맞췄어요.</p>
+
+      <h3 class="manual-sub">공정 흐름</h3>
+      <ol class="manual-flow">
+        <li><span>01</span>검사대<small>PCB를 찍고 PASS / FAIL 판정</small></li>
+        <li><span>02</span>로봇암 분류<small>판정에 따라 집어서 터틀봇에 적재</small></li>
+        <li><span>03</span>터틀봇 운반<small>정상품 / 불량품 하역 위치로 자율주행</small></li>
+        <li><span>04</span>작업자 하역<small>도착한 제품을 작업자가 내림</small></li>
+      </ol>
+
+      <h3 class="manual-sub">접속 방법</h3>
+      <ul>
+        <li>서버 PC와 <strong>같은 와이파이(공유기)</strong>에 연결된 PC·태블릿에서 브라우저를 열어요.</li>
+        <li>주소창에 <code>http://서버 PC 주소:5000</code>을 입력해요. 서버 PC 주소는 웹 담당자에게 물어보세요.</li>
+        <li>화면은 2초마다 자동으로 새로 고쳐져요. 따로 새로고침하지 않아도 돼요.</li>
+      </ul>
+
+      <h3 class="manual-sub">화면 구성</h3>
+      <dl class="manual-dl">
+        <dt>왼쪽 사이드바</dt><dd>탭 메뉴(대시보드 / 터틀봇 / 검사대 / 로봇암)와 이 매뉴얼</dd>
+        <dt>상단 바</dt><dd>서버 연결 상태, 현재 시각, <strong>비상 정지 버튼</strong> (어느 탭에서든 같은 자리)</dd>
+        <dt>본문</dt><dd>선택한 탭의 내용</dd>
+      </dl>
+    </section>
+
+    <!-- 2. 화면 읽는 법 -->
+    <section class="card card-pad manual-section" id="m-read">
+      <h2 class="card-title">2. 화면 읽는 법</h2>
+
+      <h3 class="manual-sub">색의 뜻</h3>
+      <p class="small muted">모든 탭에서 색의 뜻은 같아요.</p>
+      <div class="table-wrap">
+        <table class="table table-compact manual-table">
+          <thead><tr><th>색</th><th>뜻</th><th>예</th></tr></thead>
+          <tbody>
+            <tr><td><span class="dot blue"></span> 파랑</td><td>PASS, 진행 중, 강조</td><td><span class="pill pill-blue">PASS</span> <span class="pill pill-blue">운반 중</span></td></tr>
+            <tr><td><span class="dot fail"></span> 주황</td><td>FAIL, 주의, 하역 대기</td><td><span class="pill pill-orange">FAIL</span> <span class="pill pill-orange">하역 대기</span></td></tr>
+            <tr><td><span class="dot ok"></span> 초록</td><td>정상, 완료, 연결됨</td><td><span class="pill pill-green">완료</span></td></tr>
+            <tr><td><span class="dot danger"></span> 빨강</td><td>비상 정지 (빨간 채움·화면 깜빡임), 위험 경고 (빨간 글자·테두리만)</td><td><span class="btn btn-danger btn-sm manual-sample">비상 정지</span> <span class="pill pill-danger">위험</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted">PASS / FAIL을 빨강·초록이 아니라 <strong>파랑·주황</strong>으로 나눈 이유는, 색각 이상이 있어도 구분할 수 있게 하기 위해서예요.</p>
+
+      <h3 class="manual-sub">상태 뱃지</h3>
+      <div class="table-wrap">
+        <table class="table table-compact manual-table">
+          <thead><tr><th>뱃지</th><th>뜻</th></tr></thead>
+          <tbody>
+            <tr><td><span class="pill pill-blue">작동 중</span> <span class="pill pill-blue">운반 중</span></td><td>장비가 일하는 중이에요.</td></tr>
+            <tr><td><span class="pill pill-gray">대기</span></td><td>다음 작업을 기다리고 있어요. 정상이에요.</td></tr>
+            <tr><td><span class="pill pill-orange">하역 대기</span></td><td>하역 위치에 도착했어요. <strong>작업자가 제품을 내려야</strong> 해요.</td></tr>
+            <tr><td><span class="pill pill-green">완료</span></td><td>하역까지 끝났어요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="manual-sub">연결 상태 (상단 바 오른쪽)</h3>
+      <ul class="manual-plain">
+        <li><span class="conn"><span class="conn-dot"></span>rosbridge 연결됨</span> 정상이에요. 화면의 값이 실제 장비 값이에요.</li>
+        <li><span class="conn off"><span class="conn-dot"></span>서버 연결 끊김</span> 화면이 멈춘 상태예요. 보이는 값은 <strong>마지막으로 받은 값</strong>이라 지금과 다를 수 있어요.</li>
+        <li><span class="conn off"><span class="conn-dot"></span>rosbridge 연결 끊김</span> 터틀봇과 연결이 끊겼어요. 지도의 로봇은 <strong>마지막으로 받은 위치</strong>에 멈춰 있어요. 3초마다 다시 연결을 시도해요.</li>
+      </ul>
+
+      <h3 class="manual-sub">경고 (상단 바 오른쪽)</h3>
+      <ul>
+        <li>상단 바의 <strong>경고</strong> 버튼에 경고 개수가 보여요. 누르면 목록이 열려요.</li>
+        <li><strong class="text-danger">위험</strong>은 바로 조치해야 해요. 예: 로봇 통신 끊김, 배터리 20% 미만</li>
+        <li><strong>주의</strong>는 곧 확인이 필요해요. 예: 배터리 30% 미만, 통신 지연 300 ms 이상</li>
+        <li>경고는 <strong>원인이 해결되면 저절로 사라져요.</strong> 직접 닫을 수 없어서, 보이는 경고는 모두 지금 남아 있는 문제예요.</li>
+        <li>대시보드의 장비 카드에도 같은 경고가 표시돼요.</li>
+      </ul>
+    </section>
+
+    <!-- 3. 탭별 안내 -->
+    <section class="card card-pad manual-section" id="m-tabs">
+      <h2 class="card-title">3. 탭별 안내</h2>
+      <div class="manual-tabs">
+        <div class="manual-tab">
+          <h3><a href="{{ url_for('dashboard') }}">대시보드</a></h3>
+          <ul>
+            <li>공정이 지금 몇 단계에 있는지 (파란 칸이 진행 중)</li>
+            <li>오늘 검사 수, 양품률(PASS 비율)</li>
+            <li>장비 카드를 누르면 그 장비의 탭으로 이동해요.</li>
+          </ul>
+        </div>
+        <div class="manual-tab">
+          <h3><a href="{{ url_for('turtlebot') }}">터틀봇</a></h3>
+          <ul>
+            <li>공정 지도: 파란 점이 터틀봇, 점선이 이동 경로</li>
+            <li>카메라, 배터리, 목적지, 남은 거리</li>
+            <li>운반 이력: 한 줄이 운반 1회예요. 줄을 누르면 실린 기판이 펼쳐져요 (진행 중인 운반은 처음부터 펼쳐져 있음)</li>
+            <li>작업 일시정지·복귀 버튼</li>
+          </ul>
+        </div>
+        <div class="manual-tab">
+          <h3><a href="{{ url_for('inspect') }}">검사대</a></h3>
+          <ul>
+            <li>검사 사진: 가장 최근 검사 사진이 나와요. 아래 검사 이력에서 '사진 보기'를 누르면 그 검사의 사진으로 바뀌고, '최신으로'를 누르면 다시 최근 사진으로 돌아와요.</li>
+            <li>현재 판정 진행률과 항목별 결과</li>
+            <li>최근 판정 (최대 20칸, 왼쪽이 오래된 것. 주황 칸이 FAIL), 검사 이력</li>
+          </ul>
+        </div>
+        <div class="manual-tab">
+          <h3><a href="{{ url_for('arm') }}">로봇암</a></h3>
+          <ul>
+            <li>동작 단계: 대기 → 제품 집기 → 판정 확인 → 터틀봇 적재</li>
+            <li>오늘 정상품 / 불량품 분류 수</li>
+            <li>분류 이력</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 버튼 사용법 -->
+    <section class="card card-pad manual-section" id="m-buttons">
+      <h2 class="card-title">4. 버튼 사용법</h2>
+      <p>이 화면의 버튼은 꼭 필요한 것만 있어요.</p>
+      <div class="table-wrap">
+        <table class="table table-compact manual-table">
+          <thead><tr><th>버튼</th><th>위치</th><th>언제 쓰나</th></tr></thead>
+          <tbody>
+            <tr><td><strong>작업 일시정지</strong></td><td>터틀봇 탭</td><td>터틀봇 경로에 물건이나 사람이 있어 잠깐 세워야 할 때</td></tr>
+            <tr><td><strong>대기 위치로 복귀</strong></td><td>터틀봇 탭</td><td>작업이 끝났거나 충전이 필요할 때</td></tr>
+            <tr><td><strong class="text-danger">비상 정지</strong></td><td>상단 바 (모든 탭)</td><td>사람이 다칠 수 있거나 장비가 이상하게 움직일 때 → <a href="#m-estop">5. 비상 정지</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted">비상 정지 중에는 다른 버튼이 작동하지 않아요.</p>
+    </section>
+
+    <!-- 5. 비상 정지 -->
+    <section class="card card-pad manual-section manual-estop" id="m-estop">
+      <h2 class="card-title">5. 비상 정지</h2>
+
+      <div class="manual-callout">
+        <strong>위험하다고 느끼면 망설이지 말고 바로 누르세요.</strong>
+        잘못 눌러도 장비가 멈출 뿐이라 안전해요. 확인 창 없이 한 번에 멈춰요.
+      </div>
+
+      <h3 class="manual-sub">언제 누르나</h3>
+      <ul>
+        <li>사람이 로봇암이나 터틀봇에 다칠 수 있을 때</li>
+        <li>장비가 예상과 다르게 움직일 때 (경로 이탈, 제품을 떨어뜨림 등)</li>
+      </ul>
+
+      <h3 class="manual-sub">누르면 일어나는 일</h3>
+      <ul>
+        <li>모든 장비가 즉시 멈춰요.</li>
+        <li>화면이 한 번 붉게 번쩍이고, 정지 중에는 화면 테두리가 빨갛게 깜빡여요.</li>
+        <li>접속한 <strong>모든 사람의 화면</strong>에 똑같이 표시돼요.</li>
+        <li>상단 버튼이 <span class="btn btn-sm manual-sample manual-sample-release">비상 정지 해제</span>로 바뀌어요.</li>
+      </ul>
+
+      <h3 class="manual-sub">해제 절차</h3>
+      <ol class="manual-check">
+        <li>로봇암·터틀봇 <strong>주변에 사람이 없는지</strong> 확인해요.</li>
+        <li><strong>멈춘 제품의 상태</strong>를 확인해요. (그리퍼에 집힌 PCB, 터틀봇에 실린 PCB)</li>
+        <li>상단의 <strong>비상 정지 해제</strong>를 누르고 해제 비밀번호를 입력해요.</li>
+      </ol>
+      <ul class="small muted">
+        <li>해제 비밀번호는 <strong>관리자에게 문의</strong>하세요. 이 매뉴얼에는 적지 않아요.</li>
+        <li>5번 틀리면 60초 동안 해제할 수 없어요.</li>
+        <li>해제해도 장비가 바로 움직이지 않고, 다음 작업부터 다시 시작해요.</li>
+      </ul>
+
+      <div class="manual-callout manual-callout-soft">
+        <strong>웹 비상 정지는 보조 수단이에요.</strong>
+        와이파이나 서버가 끊기면 작동하지 않아요. 현장 장비에 있는 정지 버튼·전원 스위치가 항상 우선이에요.
+      </div>
+    </section>
+
+    <!-- 6. 문제가 생겼을 때 -->
+    <section class="card card-pad manual-section" id="m-trouble">
+      <h2 class="card-title">6. 문제가 생겼을 때</h2>
+      <div class="table-wrap">
+        <table class="table table-compact manual-table">
+          <thead><tr><th>증상</th><th>해결 방법</th></tr></thead>
+          <tbody>
+            <tr><td>상단에 "서버 연결 끊김"</td><td>서버 PC가 켜져 있는지 확인한 뒤 새로고침해요. 계속되면 웹 담당자에게 알려요.</td></tr>
+            <tr><td>카메라 화면이 "카메라 스트림 자리"로 나옴</td><td>터틀봇 전원과 카메라가 켜져 있는지 확인해요. 터틀봇 담당자에게 알려요.</td></tr>
+            <tr><td>지도에서 터틀봇이 움직이지 않음</td><td>터틀봇이 자기 위치를 잃었을 수 있어요. 터틀봇 담당자에게 알려요.</td></tr>
+            <tr><td>하역 대기 수가 계속 늘어남</td><td>하역 위치에 제품이 쌓였는지 확인하고 내려 주세요.</td></tr>
+            <tr><td>배터리 막대가 주황색</td><td>배터리가 20% 아래예요. 작업이 끝나면 <strong>대기 위치로 복귀</strong>시켜 충전해요.</td></tr>
+            <tr><td>버튼을 눌러도 "비상 정지 중…" 알림</td><td>비상 정지 상태예요. <a href="#m-estop">해제 절차</a>를 따라 먼저 해제해요.</td></tr>
+            <tr><td>해제 비밀번호를 모름</td><td>관리자에게 문의해요.</td></tr>
+            <tr><td>화면이 이상하게 보임</td><td><kbd>Ctrl</kbd> + <kbd>F5</kbd>로 강력 새로고침해요.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. 용어 정리 -->
+    <section class="card card-pad manual-section" id="m-terms">
+      <h2 class="card-title">7. 용어 정리</h2>
+      <dl class="manual-dl">
+        <dt>PASS / FAIL</dt><dd>검사 판정. PASS는 정상품, FAIL은 불량품이에요.</dd>
+        <dt>양품률</dt><dd>오늘 검사한 PCB 중 PASS의 비율(%)이에요.</dd>
+        <dt>사이클</dt><dd>PCB 한 개가 검사를 시작해서 하역이 끝날 때까지 걸린 시간이에요.</dd>
+        <dt>스테이션</dt><dd>지도 위의 작업 위치예요. 검사대, 로봇암, 정상품 하역, 불량품 하역, 대기·충전 5곳이 있어요.</dd>
+        <dt>하역</dt><dd>터틀봇에 실린 제품을 내리는 일이에요.</dd>
+        <dt>제품 ID</dt><dd><code>PCB-48</code>처럼 기판 라벨에 적힌 번호예요. 검사부터 하역까지 같은 번호로 따라가요.</dd>
+      </dl>
+    </section>
+
+    <!-- 8. 담당자 안내 -->
+    <section class="card card-pad manual-section" id="m-contacts">
+      <h2 class="card-title">8. 담당자 안내</h2>
+      <div class="table-wrap">
+        <table class="table table-compact manual-table">
+          <thead><tr><th>분야</th><th>담당자</th><th>이럴 때 연락</th></tr></thead>
+          <tbody>
+            <tr><td>검사대</td><td class="muted">검사대 담당</td><td>판정이 이상하거나 검사 사진이 안 나올 때</td></tr>
+            <tr><td>로봇암</td><td class="muted">로봇암 담당</td><td>로봇암이 멈추거나 분류가 틀릴 때</td></tr>
+            <tr><td>터틀봇</td><td class="muted">터틀봇 담당</td><td>주행, 카메라, 배터리 문제</td></tr>
+            <tr><td>웹 관제</td><td class="muted">웹 관제 담당</td><td>화면 접속, 서버 연결, 비상 정지 해제 비밀번호</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</div>
+{% endblock %}

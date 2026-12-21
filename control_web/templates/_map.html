@@ -1,0 +1,35 @@
+<!-- ⑤ 공정 지도 (대시보드·터틀봇 페이지 공통). map_size: map-sm / map-lg -->
+<div class="map-area {{ map_size }}" id="map">
+  <!-- map-canvas는 맵 이미지와 같은 비율이라, 그 안의 % 좌표가 맵 위치와 그대로 맞습니다 -->
+  <div class="map-canvas">
+  <img class="map-image" src="{{ url_for('static', filename='map.png') }}" alt="공정 지도 (SLAM 맵)">
+
+  <svg class="route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <!-- 로봇 앞 단기 경로(/local_plan): 흐린 굵은 띠. 전체 경로 아래에 깔아서 전체 경로가 가려지지 않게 함 -->
+    <polyline id="route-local" class="route-local" points="" vector-effect="non-scaling-stroke"/>
+    <!-- 전체 이동 경로(/plan): 실선 -->
+    <polyline id="route" class="route-line" points="{{ d.route }}" vector-effect="non-scaling-stroke"/>
+  </svg>
+
+  {% for st in d.stations %}
+  <div class="station" style="left: {{ st.x }}%; top: {{ st.y }}%">
+    <div class="station-dot {% if st.fail %}fail{% endif %}"></div>
+    <div class="station-label">{{ st.label }}</div>
+  </div>
+  {% endfor %}
+
+  <div class="robot" id="robot" style="left: {{ d.robot.x_pct }}%; top: {{ d.robot.y_pct }}%">
+    <div class="robot-dot">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </div>
+    <span class="robot-label">터틀봇</span>
+  </div>
+  </div>
+</div>
+<div class="legend">
+  <span class="legend-item"><span class="dot gray"></span>공정 스테이션</span>
+  <span class="legend-item"><span class="dot blue"></span>로봇 현재 위치</span>
+  <span class="legend-item"><span class="route-swatch"></span>이동 경로</span>
+  <span class="legend-item"><span class="route-local-swatch"></span>앞쪽 경로</span>
+  <span class="pose num" id="pose">x {{ d.robot.pose.x }} · y {{ d.robot.pose.y }} · θ {{ d.robot.pose.theta }}°</span>
+</div>

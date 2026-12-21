@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}대시보드 · PCB 검사·이송 관제{% endblock %}
+
+{% block content %}
+{% set s = d.summary %}
+
+<!-- 페이지 제목 -->
+<div class="page-head">
+  <div>
+    <div class="label">개요</div>
+    <h1 class="page-title">공정 관제 대시보드</h1>
+  </div>
+</div>
+
+<!-- ================= ROW 1: ① 공정 현황 + ② 검사 수 + ③ 양품률 ================= -->
+<div class="row">
+
+  <!-- ① 공정 현황 -->
+  <section class="card card-pad overview w-wide" aria-label="공정 현황">
+    <div>
+      <h2>공정 라인 가동 중</h2>
+      <p id="current-message">{{ d.current_message }}</p>
+    </div>
+    <ol class="steps" aria-label="공정 단계">
+      {% for st in d.steps %}
+      <li class="step {{ st.state }}">
+        <div class="step-num">{{ st.num }}</div>
+        <div class="step-name">{{ st.label }}</div>
+        <div class="step-sub">{{ {'done': '완료', 'active': '진행 중', 'wait': '대기'}[st.state] }}</div>
+      </li>
+      {% endfor %}
+    </ol>
+    <!-- PASS/FAIL 개수와 비율은 ③ 양품률 게이지에서 보여주므로 여기서는 평균 사이클만 -->
+    <div class="metrics">
+      <div class="metric">
+        <div class="label label-plain">평균 사이클</div>
+        <div class="metric-value">{{ s.avg_cycle }}</div>
+        <div class="metric-note">검사 시작 → 하역 완료</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 오늘 검사 수 -->
+  <section class="card kpi w-small" aria-label="오늘 검사 수">
+    <div class="label">오늘 검사 수</div>
+    <div class="kpi-value">
+      <strong id="k-total">{{ s.total }}</strong>
+      {% if s.total_diff >= 0 %}<span class="up">▲ {{ s.total_diff_pct }}%</span>{% else %}<span class="down">▼ {{ -s.total_diff_pct }}%</span>{% endif %}
+    </div>
+    <div class="small muted">어제 같은 시간보다 {{ s.total_diff | abs }}건 {{ '많아요' if s.total_diff >= 0 else '적어요' }}</div>
+    {% set n = d.bars | length %}
+    {% set pts = [] %}
+    {% for b in d.bars %}
+      {% set _ = pts.append(((loop.index0 * 300 / (n - 1)) | round(1)) ~ ' ' ~ ((85 - (b.pass + b.fail) * 9) | round(1))) %}
+    {% endfor %}
+    <svg class="sparkline" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="시간대별 검사 수 추이">
+      <path d="M{{ pts | join(' L') }} L300 90 L0 90 Z" fill="var(--accent-soft)"/>
+      <path d="M{{ pts | join(' L') }}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    </svg>
+  </section>
+
+  <!-- ③ 양품률 -->
+  {% include "_gauge.html" %}
+</div>
+
+<!-- ================= ROW 2: ④ 장비 상태 (클릭하면 상세 탭으로 이동) ================= -->
+{% set equip_links = {'inspect': url_for('inspect'), 'arm': url_for('arm'), 'robot': url_for('turtlebot')} %}
+<div class="row">
+  {% for e in d.equipment %}
+  {% set href = equip_links.get(e.key) %}
+  {# e.alert가 있으면(경고 중) 카드 테두리를 경고 색으로 #}
+  <{{ 'a' if href else 'section' }} class="card equip w-equip {{ 'equip-link' if href }} {{ 'equip-alert-' ~ e.alert if e.alert }}" id="equip-{{ e.key }}" {% if href %}href="{{ href }}"{% endif %}>
+    <div class="equip-icon {{ e.color }}">
+      {% if e.key == 'inspect' %}
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      {% elif e.key == 'arm' %}
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h8"/><path d="M8 20v-5l5-6"/><path d="M13 9l5 2"/><circle cx="13" cy="9" r="2"/><path d="M18 11v4"/></svg>
+      {% elif e.key == 'robot' %}
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/><path d="M9 7V4h6v3"/></svg>
+      {% else %}
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+      {% endif %}
+    </div>
+    <div class="equip-text">
+      <div class="equip-name">{{ e.name }}{% if href %} <span class="equip-arrow" aria-hidden="true">›</span>{% endif %}</div>
+      <div class="equip-detail">{{ e.detail }}</div>
+    </div>
+    <span class="pill pill-{{ e.color }} equip-state">{{ e.state }}</span>
+  </{{ 'a' if href else 'section' }}>
+  {% endfor %}
+</div>
+
+<!-- ================= ROW 3: ⑤ 미니 지도 + ⑨ 최근 작업 이력 (화면 남는 높이만큼 늘어남) ================= -->
+{% set r = d.robot %}
+<div class="row row-fill">
+  <section class="card w-half" aria-label="공정 지도">
+    <div class="card-head">
+      <h2 class="card-title">공정 지도</h2>
+      <div class="head-meta">
+        <span class="small muted">배터리 <strong id="r-battery">{{ r.battery }}%</strong></span>
+        <a href="{{ url_for('turtlebot') }}" class="small link-strong">터틀봇 상세</a>
+      </div>
+    </div>
+    <div class="card-body">
+      {% with map_size = 'map-sm' %}{% include "_map.html" %}{% endwith %}
+    </div>
+  </section>
+
+  <!-- ⑨ 최근 작업 이력 -->
+  <section class="card w-half" aria-label="최근 작업 이력">
+    <div class="card-head">
+      <h2 class="card-title">최근 작업 이력</h2>
+      <a href="{{ url_for('inspect') }}#history-card" class="small link-strong">전체 보기</a>
+    </div>
+    {% with rows = d.history[:5], table_cls = 'table-compact' %}{% include "_history.html" %}{% endwith %}
+  </section>
+</div>
+
+{% endblock %}
