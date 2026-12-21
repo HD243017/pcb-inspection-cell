@@ -1,0 +1,21 @@
+<!-- ③ 양품률 게이지 (대시보드·검사대 페이지 공통) -->
+{% set s = d.summary %}
+<section class="card card-pad gauge-card w-small" aria-label="양품률">
+  <div class="label">양품률</div>
+  <div class="gauge">
+    <svg width="150" height="150" viewBox="0 0 140 140" role="img" aria-label="양품률 {{ s.pass_rate }}퍼센트">
+      <circle cx="70" cy="70" r="54" fill="none" stroke="var(--track)" stroke-width="12"/>
+      <circle id="gauge-arc" cx="70" cy="70" r="54" fill="none" stroke="var(--accent)" stroke-width="12"
+              stroke-linecap="round" transform="rotate(-90 70 70)"
+              stroke-dasharray="{{ 339.3 * s.pass_rate / 100 }} 339.3"/>
+    </svg>
+    <div class="gauge-center">
+      <span>PASS 비율</span>
+      <strong><span id="g-rate">{{ s.pass_rate }}</span>%</strong>
+    </div>
+  </div>
+  <div class="legend gauge-legend">
+    <span class="legend-item"><span class="dot square blue"></span>PASS <span id="g-pass">{{ s.pass }}</span></span>
+    <span class="legend-item"><span class="dot square fail"></span>FAIL <span id="g-fail">{{ s.fail }}</span></span>
+  </div>
+</section>

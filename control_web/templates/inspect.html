@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}검사대 · PCB 검사·이송 관제{% endblock %}
+
+{% block content %}
+{% set s = d.summary %}
+{% set c = d.inspect_now %}
+
+<!-- 페이지 제목 -->
+<div class="page-head">
+  <div>
+    <div class="label">장비</div>
+    <h1 class="page-title">검사대</h1>
+  </div>
+  <span class="pill pill-blue pill-lg">작동 중</span>
+</div>
+
+<!-- ================= ROW 1: 검사 사진 + 현재 판정 ================= -->
+{% set ph = d.inspect_photos %}
+{% set p0 = ph[0] %}
+{% set verdict_pill = {'PASS': 'pill-blue', 'FAIL': 'pill-orange'} %}
+<div class="row">
+
+  <!-- 검사 사진: 셀 PC 이미지 서버에서 받아 옴. 새 결과가 오면 최신 사진, 검사 이력의 '사진 보기'를 누르면 그 검사 사진 -->
+  <section class="card w-half" aria-label="검사 사진">
+    <div class="card-head">
+      <h2 class="card-title">검사 사진</h2>
+      <span class="small muted" id="photo-mode">최신 검사</span>
+    </div>
+    <div class="card-body">
+      <div class="cam-area photo-area" id="photo-area">
+        <img id="photo-img" alt="{{ p0.id }} 검사 사진" data-src="{{ p0.src }}">
+        <div class="cam-fallback" id="photo-fallback">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></svg>
+          <div class="title">검사 사진 자리</div>
+          <div class="sub" id="photo-fallback-sub">검사대에서 촬영한 사진이 여기에 표시돼요</div>
+        </div>
+        <span class="pill photo-verdict {{ verdict_pill.get(p0.verdict, 'pill-blue') }}" id="photo-verdict">{{ p0.verdict }}</span>
+        <span class="cam-tag cam-tag-tr num"><span id="photo-time">{{ p0.time }}</span> 촬영</span>
+      </div>
+      <div class="legend">
+        <span>제품 ID <strong id="photo-id">{{ p0.id }}</strong></span>
+        <span class="photo-actions">
+          <button type="button" class="btn btn-sm" id="photo-latest" hidden>최신으로</button>
+          <a href="#" class="fullscreen" id="photo-full">크게 보기</a>
+        </span>
+      </div>
+      <p class="metric-note">아래 검사 이력에서 '사진 보기'를 누르면 그 검사의 사진을 볼 수 있어요.</p>
+    </div>
+  </section>
+
+  <!-- 현재 판정 중인 제품 (/inspection/state. 상태·항목 결과 이름표는 dashboard.js 7번의 INSPECT_STATE·CHECK_RESULT와 같게 유지) -->
+  {% set state_pill = {'IDLE': ('대기', 'pill-gray'), 'INSPECTING': ('검사 중', 'pill-blue'), 'DONE': ('판정 완료', 'pill-green'),
+                       'RETEST': ('재검사', 'pill-orange'), 'ERROR': ('오류', 'pill-danger')} %}
+  {% set check_pill = {'PENDING': ('대기', 'pill-gray'), 'OK': ('OK', 'pill-green'), 'NG': ('NG', 'pill-orange')} %}
+  {% set st = state_pill.get(c.state, (c.state, 'pill-gray')) %}
+  <section class="card w-half" aria-label="현재 판정">
+    <div class="card-head">
+      <h2 class="card-title">현재 판정</h2>
+      <span class="pill {{ st[1] }}" id="i-state">{{ st[0] }}</span>
+    </div>
+    <div class="card-body">
+      <div class="current-id">
+        <span class="label label-plain">제품 ID</span>
+        <strong id="i-id">{{ c.id }}</strong>
+      </div>
+      <!-- 대기 중일 때: 마지막으로 끝난 검사의 판정 (셀은 검사가 끝나면 빈 IDLE 상태를 계속 보내서, 카드가 비지 않게 함) -->
+      <!-- c.last: DB에 저장된 마지막 검사 (DB를 쓸 때만). dashboard.js가 data-last를 이어받음 -->
+      <div class="metric-note" id="i-last"{% if c.last %} data-last='{{ c.last | tojson }}'{% else %} hidden{% endif %}>{% if c.last %}마지막 판정 {{ c.last.verdict }} · {{ c.last.time }}{% endif %}</div>
+      <!-- 재검사·오류일 때만 이유를 보여 줌 -->
+      <div class="metric-note inspect-detail" id="i-detail"{% if not c.detail %} hidden{% endif %}>{{ c.detail }}</div>
+      <div>
+        <div class="between small"><span class="muted">진행률</span><strong><span id="i-progress">{{ c.progress }}</span>%</strong></div>
+        <div class="track thick"><div id="i-progress-bar" style="width: {{ c.progress }}%"></div></div>
+        <div class="metric-note">조명 → 촬영 → 정렬 → 판정 · 경과 <span id="i-elapsed">{{ c.elapsed_s }}</span>초</div>
+      </div>
+      <ul class="check-list" id="i-checks" aria-label="검사 항목">
+        {% for ck in c.checks %}
+        {% set cp = check_pill.get(ck.result, (ck.result, 'pill-gray')) %}
+        <li>
+          <span>{{ ck.name }}</span>
+          <span class="pill {{ cp[1] }}">{{ cp[0] }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+</div>
+
+<!-- ================= ROW 2: 최근 판정(최대 20개) + ③ 양품률 ================= -->
+{% set rv = d.recent_verdicts %}
+<div class="row">
+  <section class="card card-pad recent-card w-wide" aria-label="최근 판정">
+    <div class="between wrap">
+      <!-- 제목에는 개수를 넣지 않음 (판정이 쌓이는 동안 숫자가 바뀌어 헷갈림). 창 크기만 작은 글씨로, 실제 개수는 아래 문구 -->
+      <h2 class="card-title">최근 판정 <span class="small muted">최대 {{ strip_max }}개</span></h2>
+      <div class="legend legend-tight">
+        <span class="legend-item"><span class="dot square blue"></span>PASS</span>
+        <span class="legend-item"><span class="dot square fail"></span>FAIL</span>
+      </div>
+    </div>
+    <ol class="verdict-strip" id="verdict-strip" data-max="{{ strip_max }}" aria-label="최근 판정 순서 (왼쪽이 오래된 것)">
+      {% for v in rv %}
+      <li class="verdict-cell {{ 'pass' if v.verdict == 'PASS' else 'fail' }}" title="{{ v.id }} · {{ v.verdict }}"{% if v.ts %} data-ts="{{ v.ts }}"{% endif %}>
+        <span class="sr-only">{{ v.id }} {{ v.verdict }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="between small muted">
+      <span>← 오래된 판정</span>
+      <span>최신 판정 →</span>
+    </div>
+    <div class="metric-note">최근 <span id="rv-count">{{ rv | length }}</span>개 중 FAIL <strong><span id="rv-fail">{{ rv | selectattr('verdict', 'equalto', 'FAIL') | list | length }}</span>건</strong></div>
+  </section>
+
+  {% include "_gauge.html" %}
+</div>
+
+<!-- ================= ROW 3: 검사 이력 (PASS / FAIL 필터) ================= -->
+<section class="card" id="history-card" aria-label="검사 이력">
+  <div class="card-head">
+    <h2 class="card-title">검사 이력</h2>
+    <div class="cam-group" role="group" aria-label="판정 필터">
+      <button type="button" class="btn btn-sm selected" data-filter="all">전체</button>
+      <button type="button" class="btn btn-sm" data-filter="PASS">PASS</button>
+      <button type="button" class="btn btn-sm" data-filter="FAIL">FAIL</button>
+    </div>
+  </div>
+  {% with rows = d.history, photo_col = true %}{% include "_history.html" %}{% endwith %}
+</section>
+
+{% endblock %}

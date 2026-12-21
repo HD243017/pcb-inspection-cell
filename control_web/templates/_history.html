@@ -1,0 +1,23 @@
+<!-- ⑨ 작업 이력 표 (대시보드·검사대 페이지 공통). rows: 표에 넣을 이력 목록, table_cls: 'table-compact'(좁은 카드용)
+     photo_col: true면 '사진' 칸을 붙임 (검사대 페이지. 누르면 위의 검사 사진 카드에 그 검사 사진이 나옴) -->
+<div class="table-wrap">
+  <table class="table {{ table_cls }}">
+    <thead>
+      <tr><th scope="col">시간</th><th scope="col">제품 ID</th><th scope="col">판정</th><th scope="col">목적지</th><th scope="col">상태</th>{% if photo_col %}<th scope="col">사진</th>{% endif %}</tr>
+    </thead>
+    <tbody id="history">
+      {% for h in rows %}
+      <tr data-verdict="{{ h.verdict }}"{% if h.ts %} data-ts="{{ h.ts }}"{% endif %}{% if h.msg_id %} data-msg-id="{{ h.msg_id }}"{% endif %}>
+        <td class="time num">{{ h.time }}</td>
+        <td class="id">{{ h.id }}</td>
+        <td><span class="pill {{ 'pill-blue' if h.verdict == 'PASS' else 'pill-orange' }}">{{ h.verdict }}</span></td>
+        <td>{{ h.dest }}</td>
+        <td><span class="pill {{ {'운반 중': 'pill-blue', '하역 대기': 'pill-orange', '검사 완료': 'pill-gray'}.get(h.status, 'pill-green') }}">{{ h.status }}</span></td>
+        {% if photo_col %}
+        <td>{% if h.src %}<button type="button" class="btn btn-sm history-photo" data-id="{{ h.id }}" data-time="{{ h.time }}" data-verdict="{{ h.verdict }}" data-src="{{ h.src }}">사진 보기</button>{% else %}<span class="muted">-</span>{% endif %}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

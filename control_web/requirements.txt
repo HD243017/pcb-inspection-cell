@@ -1,0 +1,3 @@
+flask
+pymysql      # MySQL 연결 (db.py)
+roslibpy     # 서버 ↔ 검사 셀 rosbridge, 검사 결과 저장 후 ACK (ros_bridge.py)
