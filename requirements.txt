@@ -1,0 +1,6 @@
+# 검사대 파이썬 패키지 (윈도우 venv 에서 쓰던 버전, 2026-12-15)
+# 리눅스: python3 -m venv --system-site-packages venv  (ROS2 rclpy 를 venv 안에서 쓰기 위해)
+numpy==2.2.6
+opencv-contrib-python==5.1.0.95
+pillow==12.3.0
+pyserial==3.5

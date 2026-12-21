@@ -1,0 +1,94 @@
+{
+ "kind": "cover_regulator",
+ "product_id": "PCB-05",
+ "verdict": "FAIL",
+ "checks": [
+  {
+   "key": "atmega328p",
+   "name": "메인 칩",
+   "result": "OK",
+   "score": 0.98,
+   "threshold": 0.873
+  },
+  {
+   "key": "chip_lifted",
+   "name": "칩 들뜸",
+   "result": "OK",
+   "score": 6.97,
+   "threshold": 8.26
+  },
+  {
+   "key": "crystal_16mhz",
+   "name": "크리스탈",
+   "result": "OK",
+   "score": 0.91,
+   "threshold": 0.77
+  },
+  {
+   "key": "cap_left",
+   "name": "콘덴서(왼쪽)",
+   "result": "OK",
+   "score": 0.981,
+   "threshold": 0.815
+  },
+  {
+   "key": "cap_right",
+   "name": "콘덴서(오른쪽)",
+   "result": "OK",
+   "score": 0.981,
+   "threshold": 0.847
+  },
+  {
+   "key": "usb_chip_16u2",
+   "name": "USB 칩",
+   "result": "OK",
+   "score": 0.918,
+   "threshold": 0.807
+  },
+  {
+   "key": "regulator",
+   "name": "레귤레이터",
+   "result": "NG",
+   "score": 0.067,
+   "threshold": 0.851
+  },
+  {
+   "key": "fuse",
+   "name": "퓨즈",
+   "result": "OK",
+   "score": 0.976,
+   "threshold": 0.84
+  },
+  {
+   "key": "opamp",
+   "name": "OP앰프",
+   "result": "OK",
+   "score": 0.975,
+   "threshold": 0.866
+  },
+  {
+   "key": "reset_button",
+   "name": "리셋 버튼",
+   "result": "OK",
+   "score": 0.971,
+   "threshold": 0.862
+  },
+  {
+   "key": "icsp_16u2",
+   "name": "ICSP(USB칩)",
+   "result": "OK",
+   "score": 0.865,
+   "threshold": 0.678
+  },
+  {
+   "key": "icsp_main",
+   "name": "ICSP(메인)",
+   "result": "OK",
+   "score": 0.931,
+   "threshold": 0.769
+  }
+ ],
+ "defect": "cover_regulator",
+ "src": "inspection/banks/bank_jigcase/012_PCB-05_jigcase.png",
+ "duration_s": 2.41
+}

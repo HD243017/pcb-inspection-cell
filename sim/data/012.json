@@ -1,0 +1,7 @@
+{
+ "kind": "retest",
+ "product_id": "",
+ "detail": "no_id",
+ "note": "라벨 못 읽음 흉내 (PCB-03). 다음 건에서 같은 기판 재검사",
+ "next_board": "PCB-03"
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>pcb_interfaces</name>
+  <version>0.1.0</version>
+  <description>검사 셀 - 관제 메시지 (CELL_PROTOCOL_v2.md 3절)</description>
+  <maintainer email="cell@example.com">cell</maintainer>
+  <license>none</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
