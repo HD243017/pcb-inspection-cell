@@ -1,0 +1,11 @@
+[Unit]
+Description=PCB inspection images
+
+[Service]
+ExecStart=/bin/sh %h/.config/pcb-photo/start_photo_server.sh
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

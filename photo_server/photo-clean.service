@@ -1,0 +1,6 @@
+[Unit]
+Description=Expire PCB inspection photos
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.config/pcb-photo/cleanup.py --apply
