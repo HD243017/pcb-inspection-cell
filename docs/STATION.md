@@ -45,6 +45,8 @@ cd ~/Desktop/pcb_testing && bash start_cell.sh
 | `light_on_id` | `true` | 라벨을 읽으면 조명 켜기 (자동 시작도 이것을 쓴다) |
 | `id_check_hz`, `id_on_frames`, `id_off_frames` | 4, 2, 6 | 라벨 감시: 초당 4번 읽고, 2번 연속이면 "있음", 6번 연속(약 1.5초) 없으면 "뺌" |
 | `led_on`, `led_off`, `led_keepalive_s` | `b1`, `0`, 3.0 | 아두이노 명령. 아두이노는 10초 동안 명령이 없으면 스스로 끄므로 3초마다 다시 보낸다 |
+| `serial_port` | `/dev/serial/by-id/usb-Arduino*` | 아두이노 포트. `*` 가 있으면 찾아서 쓴다. by-id 이름은 USB 를 다시 꽂아도 그대로다(`/dev/ttyACM0` 은 바뀔 수 있음) |
+| `eject_mode` | `none` | 판정 뒤 기판 배출. `none`: 배출 장치 없음, 바로 `/inspection/done`. 서보 배출 장치가 생기면 `servo` 를 만든다(아직 없음, 쓰면 `EJECT_FAIL`) |
 | `board_gray_range` | 35~110 | 지그 안 평균 밝기 범위. 밖이면 RETEST(`light_check`) |
 | `print_link` | (없음 = `true`) | 보내는 상태·결과(12개 항목 점수)·이벤트·ACK·재전송을 터미널에 `[link]` 로 찍는다(임시 확인용). `false` 면 끔 |
 
@@ -87,12 +89,13 @@ cd ~/Desktop/pcb_testing && bash start_cell.sh
    | 100 | 판정. 부품 12개 |
 
 4. **결과**
-   - **PASS / FAIL:** 사진(`_raw.png`, `_parts.jpg`, `_anom.jpg`)을 저장한다. 다 쓴 뒤 이름을 바꾸는 방식이다. 그다음 `results.csv`에 기록하고, `/inspection/state`를 `DONE`으로, `/inspection/result`를 1건 보낸다. ACK가 올 때까지 다시 보낸다.
+   - **PASS / FAIL:** 판정 그림(`_parts.jpg`)을 먼저 저장하고(결과의 `image_file`), 원본 `_raw.png`·이상 지도 `_anom.jpg` 는 뒤에서 차례로 쓴다(원본 PNG 약 140ms 를 기다리지 않게). 모두 다 쓴 뒤 이름을 바꾸는 방식이다. 그다음 `results.csv`에 기록하고, `/inspection/state`를 `DONE`으로, `/inspection/result`를 1건 보낸다. ACK가 올 때까지 다시 보낸다.
    - **RETEST:** 결과는 보내지 않는다. `/inspection/state`를 `RETEST`로 바꾸고 `detail`에 이유를 넣는다. `/cell/event`도 보낸다.
      - 자동 시작이었으면 같은 기판을 1초 뒤 한 번 더 검사한다.
      - `retest_limit`(2)번 연속이면 `RETEST_LIMIT`(error)로 작업자를 부른다.
 5. **조명 끄기:** 기판이 지그에 있으면 켜 두고, 기판을 빼면 라벨 감시가 끈다. 수동 검사(라벨을 안 읽은 상태)면 검사 직후에 끈다.
-6. **로봇암용:** `/inspection/done`(JSON)을 모든 판정 뒤에 보낸다(PASS/FAIL/RETEST). 지금은 받는 노드가 없다.
+6. **배출 → 로봇암:** PASS/FAIL 은 결과를 관제에 보낸 **다음** 배출(`eject_mode`)을 하고, 배출이 끝나면 `/inspection/done`(JSON, `ejected`: `none`/`ok`)을 보낸다. 배출이 실패하면 `/inspection/done` 을 보내지 않고 `EJECT_FAIL`(error, wait_operator)로 작업자를 부른다(로봇암이 걸린 기판을 집으러 오지 않게). RETEST·비상 정지는 배출 없이 `/inspection/done`(`ejected: none`)만 보낸다. 지금은 받는 노드가 없다.
+7. **조명 확인:** 아두이노 명령마다 응답 `LIGHT n` 을 읽어 값이 맞는지 확인한다(응답 약 4ms). 응답이 없거나 다르면 조명 상태를 모르는 것으로 보고 `LIGHT_FAIL` 경고 후 그대로 찍는다. 포트를 열면 아두이노가 리셋되므로 고정 2초 대신 `READY`(약 1.5초)를 기다린다.
 
 ### RETEST 이유와 이벤트 코드
 

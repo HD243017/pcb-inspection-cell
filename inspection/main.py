@@ -357,7 +357,8 @@ class UI:
         cam, led, link = snap["camera"], snap["led"], snap["link"]
         ok_col = lambda b: (0, 120, 0) if b else (200, 0, 0)   # noqa: E731
         y += self.kv(c, x, y, "Camera", "OK" if cam["ok"] else f"ERROR {cam['error']}", ok_col(cam["ok"])) + 2
-        y += self.kv(c, x, y, "Light (serial)", f"{led['port']} " + ("connected, " + led["state"] if led["connected"]
+        y += self.kv(c, x, y, "Light (serial)", f"{led['port']} " + ("connected, " + led["state"] + (f" ({led['error']})" if led.get("error") else "")
+                                                                       if led["connected"]
                                                                        else "NOT CONNECTED"), ok_col(led["connected"])) + 2
         y += self.kv(c, x, y, "Link", f"{link['link']}  {'connected' if link['connected'] else 'not connected'}  "
                                       f"unsent {link['pending']}  acked {link['acked']}"

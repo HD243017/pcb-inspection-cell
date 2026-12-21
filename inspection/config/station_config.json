@@ -3,7 +3,7 @@
  "light": "station1",
  "bank": "jigcase",
  "camera": 0,
- "serial_port": "/dev/ttyACM0",
+ "serial_port": "/dev/serial/by-id/usb-Arduino*",
  "serial_baud": 115200,
  "led_on": "b1",
  "led_off": "0",
@@ -26,5 +26,6 @@
  "trigger_mode": "id",
  "auto_start_delay_s": 1.0,
  "retest_limit": 2,
- "outbox_max": 200
+ "outbox_max": 200,
+ "eject_mode": "none"
 }

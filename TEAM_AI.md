@@ -52,8 +52,9 @@
 작업을 마칠 때 자기 파트 칸을 고친다. 날짜를 같이 적는다.
 
 ### 검사대·통신 (`inspection/`, `cell_link/`) — 2026-12-21
-- 동작: 라벨 인식 → 1초 뒤 자동 검사(약 2초) → PASS/FAIL → 결과 전송, ACK가 올 때까지 5초마다 재전송.
+- 동작: 라벨 인식 → 1초 뒤 자동 검사(약 0.5초, 12/21 최적화 전 약 2초) → PASS/FAIL → 결과 전송, ACK가 올 때까지 5초마다 재전송.
 - 셀 PC 안에서 rosbridge → 웹소켓 수신까지 확인했다. 관제 화면에 결과 표시도 확인했다(12/18).
+- 12/21 (브랜치 `inspection/speed-serial-ai`): 회귀 시험 `dev_tools/regress.py`, 조명 응답 확인, 배출 뒤 `/inspection/done`(`ejected` 필드, `EJECT_FAIL` 이벤트 추가), PatchCore 이상 지도 실험.
 - 남은 일: 관제 DB 저장 후 ACK 실제 확인, 지그 자리·카메라 설정 고정, 사진 서버 연결(`image_base_url`).
 
 ### 사진 서버 (`photo_server/`) — 아직 시작 전

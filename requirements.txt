@@ -4,3 +4,5 @@ numpy==2.2.6
 opencv-contrib-python==5.1.0.95
 pillow==12.3.0
 pyserial==3.5
+# AI 이상 지도 실험(dev_tools/patchcore_test.py)용. 검사대 실행에는 아직 필요 없음. GPU 는 nvidia 드라이버가 있어야 쓴다
+# pip install torch torchvision   (12/21: torch 2.14.1+cu130, torchvision 0.29.2)

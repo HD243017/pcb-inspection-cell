@@ -380,13 +380,15 @@ def jig_board(img, label_corners):
     return r
 
 
-def inspect(img, expect=None, fit=True):
+def inspect(img, expect=None, fit=True, photo=True):
     """한 장 분석. CSV에 들어갈 수치(dict)와 그림용 데이터를 반환.
-    지그 모드(use_jig 로 켜짐)면 외곽을 찾지 않고 고정 사각형을 쓴다."""
+    지그 모드(use_jig 로 켜짐)면 외곽을 찾지 않고 고정 사각형을 쓴다.
+    photo=False: 밝기·반사·선명도(기록용, 판정에 안 씀, 약 55ms)를 건너뛴다. 값은 "" 로 둔다."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     rid = read_id(gray, expect)
     rb = jig_board(img, rid["corners"]) if JIG["quad"] is not None else find_board(img, rid["corners"], fit)
-    rp = photometry(img, rb["hull"], rid["corners"])
+    rp = photometry(img, rb["hull"], rid["corners"]) if photo else \
+        {"bright_board": "", "bright_bg": "", "glare_pct": "", "sharpness": "", "glare_mask": None}
     row = {k: v for d in (rid, rb, rp) for k, v in d.items()
            if k not in ("corners", "hull", "quad", "glare_mask", "oriented")}
     if rid["angle_label"] != "" and rb["angle_board"] != "":

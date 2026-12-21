@@ -60,7 +60,7 @@
 | 메시지 | 토픽 | 방향 | 내용 |
 | --- | --- | --- | --- |
 | `INS_READY` | `/inspection/trigger` | 로봇암 → 검사대 | 기판을 지그에 놓고 팔이 빠졌음 = 검사 시작 |
-| `INS_DONE` | `/inspection/done` | 검사대 → 로봇암 | 검사 끝, 꺼내도 됨. 결과(PASS/FAIL/**RETEST**) 포함 |
+| `INS_DONE` | `/inspection/done` | 검사대 → 로봇암 | 검사 끝, 꺼내도 됨. 결과(PASS/FAIL/**RETEST**) 포함. PASS/FAIL 은 배출 장치가 기판을 밀어낸 **뒤**에 보낸다(`ejected`: `none` 장치 없음 / `ok`) |
 | `PLACED` | (정할 것) | 로봇암 → 상단 카메라 | 테이블에 내려놓았음 → ID·위치·방향 읽기 |
 | `SLOT_STATE` | (정할 것) | 상단 카메라 → 로봇암·작업자 화면 | 자리별 ID, 위치·방향, 상태(대기/검사 중/PASS/FAIL/RETEST) |
 | 다음 기판 좌표 | (정할 것) | 상단 카메라 → 로봇암 | 집을 위치 |
@@ -286,6 +286,7 @@ image_file: station_data/20261217/143244_PCB-06_FAIL_parts.jpg
 | `NO_BANK` | ins | 이 조건의 정상 기준(bank)이 없어 판정 불가 |
 | `INSPECT_ERROR` | ins | 검사 중 프로그램 오류 (RETEST `error:...`) |
 | `RETEST` | ins | 그 밖의 RETEST (기판 외곽 불일치 등) |
+| `EJECT_FAIL` | ins | 배출 장치(서보)가 기판을 밀어내지 못함. `/inspection/done` 을 보내지 않고 작업자를 부른다 (배출 장치는 아직 없음) |
 | `OUTBOX_FULL` | cell | ACK 없는 결과가 한도(기본 200건)를 넘어 오래된 것부터 재전송 중단(셀 CSV·사진에는 남음) |
 
 ---

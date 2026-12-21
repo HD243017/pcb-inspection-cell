@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import cv2
@@ -54,11 +55,26 @@ def load_config(path=CONFIG):
 
 # ---------------------------------------------------------------- 조명 (시리얼)
 class Led:
+    """아두이노 조명(inspection/firmware/station_light). 명령마다 응답 "LIGHT n" 을 읽어 실제로 바뀌었는지 확인한다.
+    12/21 실측: 포트를 열면 아두이노가 리셋되어 약 1.5초 뒤 READY, 명령 응답은 약 4ms."""
+    REPLY_S = 0.3              # 응답 기다리는 시간
+    BOOT_S = 3.0               # 포트를 연 뒤 READY 를 기다리는 최대 시간
+
     def __init__(self, cfg, log):
         self.cfg, self.log = cfg, log
         self.ser, self.state, self.error, self._next_try = None, "off", "", 0.0
+        self.level, self.port = None, ""
         self.lock = threading.RLock()            # 검사·ID 감시·화면 시험이 같이 쓴다
         self.connect()
+
+    def _find_port(self):
+        """serial_port 에 * 가 있으면 glob 으로 찾는다. 예: /dev/serial/by-id/usb-Arduino*
+        (by-id 이름은 USB 를 다시 꽂아도 바뀌지 않는다. /dev/ttyACM0 은 ACM1 로 바뀔 수 있다)"""
+        p = self.cfg["serial_port"]
+        if any(c in p for c in "*?["):
+            hit = sorted(glob.glob(p))
+            return hit[0] if hit else ""
+        return p
 
     def connect(self):
         if self.ser is not None or time.time() < self._next_try:
@@ -66,10 +82,16 @@ class Led:
         self._next_try = time.time() + 5.0
         try:
             import serial
-            self.ser = serial.Serial(self.cfg["serial_port"], self.cfg["serial_baud"], timeout=0.2)
-            time.sleep(2.0)                    # 아두이노는 포트를 열면 리셋된다
-            self.error = ""
-            self.log("info", f"LED serial {self.cfg['serial_port']} connected")
+            self.port = self._find_port()
+            if not self.port:
+                raise IOError(f"no port matches {self.cfg['serial_port']}")
+            self.ser = serial.Serial(self.port, self.cfg["serial_baud"], timeout=0.05)
+            # 아두이노는 포트를 열면 리셋된다. 고정 2초 대신 READY 를 받으면 바로 쓴다
+            end, ready = time.time() + self.BOOT_S, False
+            while time.time() < end and not ready:
+                ready = self.ser.readline().strip() == b"READY"
+            self.error = "" if ready else "no READY (old firmware?)"
+            self.log("info", f"LED serial {self.port} connected{'' if ready else ' (no READY)'}")
         except Exception as e:                 # noqa: BLE001
             self.ser, self.error = None, str(e)
         return self.ser is not None
@@ -78,15 +100,41 @@ class Led:
         with self.lock:
             return self._send_locked(cmd)
 
+    @staticmethod
+    def _expect(cmd):
+        if cmd == "0":
+            return 0
+        if cmd == "1":
+            return 255
+        if cmd.startswith("b") and cmd[1:].isdigit():
+            return max(0, min(255, int(cmd[1:])))
+        return None
+
     def _send_locked(self, cmd):
+        """보내고 응답 LIGHT n 을 확인한다. 응답이 없거나 값이 다르면 False (조명 상태를 모름)."""
         if not self.connect():
             return False
         try:
-            self.ser.reset_input_buffer()      # 아두이노 응답(LIGHT n)이 쌓이지 않게 비운다
+            self.ser.reset_input_buffer()      # 지난 응답이 남아 있지 않게
             self.ser.write((cmd + self.cfg.get("line_end", "\n")).encode())
             self.ser.flush()
-            return True
-        except Exception as e:                 # noqa: BLE001
+            want, end = self._expect(cmd), time.time() + self.REPLY_S
+            while time.time() < end:
+                ln = self.ser.readline().decode(errors="replace").strip()
+                if ln.startswith("LIGHT "):
+                    got = int(ln.split()[1])
+                    self.level = got
+                    if want is None or got == want:
+                        self.error = ""
+                        return True
+                    self.error = f"reply {ln}, want {want}"
+                    return False
+                if ln == "ERR":
+                    self.error = f"arduino ERR for {cmd!r}"
+                    return False
+            self.error = f"no reply to {cmd!r} in {self.REPLY_S}s"
+            return False
+        except Exception as e:                 # noqa: BLE001  케이블이 빠지면 다음 명령 때 다시 연결
             self.error = str(e)
             try:
                 self.ser.close()
@@ -106,8 +154,8 @@ class Led:
         return ok
 
     def info(self):
-        return {"port": self.cfg["serial_port"], "connected": self.ser is not None, "state": self.state,
-                "error": self.error}
+        return {"port": self.port or self.cfg["serial_port"], "connected": self.ser is not None, "state": self.state,
+                "level": self.level, "error": self.error}
 
 
 # ---------------------------------------------------------------- 카메라
@@ -218,6 +266,8 @@ class Station:
         self.results = self._load_results()     # 최근 결과(오래된 것 -> 새 것)
         self.today = self._count_today()
         self.trig = queue.Queue()
+        # 원본 PNG(약 140ms)·이상 지도 그림은 결과를 보낸 뒤 뒤에서 쓴다. 한 줄로 차례대로 쓴다
+        self._saver = ThreadPoolExecutor(1, thread_name_prefix="save")
         self._busy = False
         self._stop = False
         self._led_warned = False
@@ -503,6 +553,14 @@ class Station:
             fp.write(buf.tobytes())
         os.replace(path + ".tmp", path)
 
+    def _save_later(self, path, img):
+        def job():
+            try:
+                self._write_img(path, img)
+            except Exception as e:             # noqa: BLE001
+                self.log("error", f"save failed: {path}: {e}")
+        self._saver.submit(job)
+
     def image_file(self, rec):
         """결과에 넣을 판정 그림 위치: image_base_url 이 있으면 URL(사진 서버), 없으면 data/ 기준 경로."""
         if not rec["view"]:
@@ -517,15 +575,15 @@ class Station:
         os.makedirs(day, exist_ok=True)
         base = os.path.join(day, f"{rec['time'][11:].replace(':', '')}_{rec['board_id']}_{rec['result']}")
         try:
-            if img is not None:
-                rec["raw"] = base + "_raw.png"
-                self._write_img(rec["raw"], img)
-            if view is not None:
+            if view is not None:                         # 결과의 image_file 이라 먼저 쓴다 (약 5ms)
                 rec["view"] = base + "_parts.jpg"
                 self._write_img(rec["view"], view)
+            if img is not None:
+                rec["raw"] = base + "_raw.png"
+                self._save_later(rec["raw"], img)
             if anom is not None:
                 rec["anom"] = base + "_anom.jpg"
-                self._write_img(rec["anom"], anom)
+                self._save_later(rec["anom"], anom)
             p = self._results_csv()
             new = not os.path.exists(p)
             with open(p, "a", newline="", encoding="utf-8-sig") as fp:
@@ -542,10 +600,8 @@ class Station:
                 self.today = self._count_today()
             self.today[rec["result"]] = self.today.get(rec["result"], 0) + 1
         pid = rec["board_id"] if rec["board_id"] != "unknown" else (self.present or "")
-        self.link.send_done({"type": "INS_DONE", "stamp": round(time.time(), 3), "station": self.cfg["station_id"],
-                             "msg_id": rec["msg_id"], "product_id": pid, "result": rec["result"],
-                             "reasons": rec["reasons"].split(), "request": payload})
         if rec["reasons"] == "estop":                    # 비상 정지: 결과를 보내지 않는다. 해제 후 처음부터 다시
+            self._done(rec, pid, payload, "none")
             self.log("warn", f"{pid or '-'} inspection aborted (emergency stop)")
             return
         if rec["result"] in ("PASS", "FAIL"):
@@ -561,8 +617,11 @@ class Station:
                          code="OUTBOX_FULL", action="skip", source="cell", stage="IDLE")
             lvl = "info" if rec["result"] == "PASS" else "warn"
             self.log(lvl, f"{pid} {rec['result']} {rec['reasons']} ({rec['cycle_ms']}ms)")
+            # 결과를 관제에 먼저 보내고(배출을 기다리지 않게), 배출 장치가 기판을 밀어낸 뒤 로봇암에 알린다
+            self._done(rec, pid, payload, self._eject(rec, pid))
             return
-        # RETEST: 결과는 보내지 않고 상태·이벤트로 알린다
+        # RETEST: 결과는 보내지 않고 상태·이벤트로 알린다. 기판은 밀어내지 않는다(그 자리에서 다시 검사하거나 작업자가 뺀다)
+        self._done(rec, pid, payload, "none")
         why = rec["reasons"].split("(")[0].split(":")[0] or "error"
         self.set_ins("RETEST", pid, 100, [], why)
         level, code, text, action = RETEST_EVENT.get(why, ("warn", "RETEST", why, "retry"))
@@ -575,6 +634,28 @@ class Station:
                      code="RETEST_LIMIT", action="wait_operator", product_id=pid or None)
         elif rec["trigger"] == "auto" and self.present is not None:
             self._auto_done, self._present_since = False, time.time()   # 같은 기판을 한 번 더 자동 검사
+
+    # ---- 배출과 로봇암 신호
+    def _eject(self, rec, pid):
+        """PASS/FAIL 뒤 기판 배출. 반환 "none"(배출 장치 없음) / "ok" / "fail".
+        eject_mode
+          none : 배출 장치 없음(지금). 바로 로봇암에 알린다
+          (예정) servo : 지그 뒤 서보가 기판을 밀어낸 뒤 알린다. 아두이노 명령·응답은 장치가 생기면 정한다
+        배출이 실패하면 INS_DONE 을 보내지 않는다(로봇암이 걸린 기판을 집으러 오지 않게) -> 작업자 호출."""
+        mode = self.cfg.get("eject_mode", "none")
+        if mode == "none":
+            return "none"
+        self.log("error", f"{pid or '-'} eject_mode {mode!r} not implemented -> call operator", code="EJECT_FAIL",
+                 action="wait_operator", product_id=pid or None)
+        return "fail"
+
+    def _done(self, rec, pid, payload, ejected):
+        """로봇암에 '검사 끝, 가져가도 됨'(/inspection/done). 배출 실패면 보내지 않는다."""
+        if ejected == "fail":
+            return
+        self.link.send_done({"type": "INS_DONE", "stamp": round(time.time(), 3), "station": self.cfg["station_id"],
+                             "msg_id": rec["msg_id"], "product_id": pid, "result": rec["result"],
+                             "reasons": rec["reasons"].split(), "ejected": ejected, "request": payload})
 
     # ---- 상태
     def status_msg(self):
@@ -615,6 +696,7 @@ class Station:
         except Exception:                      # noqa: BLE001
             pass
         self.cam.stop()
+        self._saver.shutdown(wait=True)        # 뒤에서 쓰던 사진을 다 쓰고 끝낸다
         self.link.close()
 
 

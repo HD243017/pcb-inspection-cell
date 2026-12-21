@@ -84,6 +84,9 @@ OUTLIER_N = 3            # 이 개수 이상이면 정렬 실패 사진으로 �
 ROI_BLUR_PX = 4.0        # ROI 비교 전 흐림(px, 0.2mm). roi_feat 참고
 HP_SIGMA = 8.0           # 고주파 필터 크기(px, 0.4mm). 조명 기울기 제거용
 
+MATCH_THREADS = max(1, (os.cpu_count() or 2) // 2)  # 템플릿 매칭 스레드 수 = 물리 코어 수 (12/21 측정: 6 이 12·16 보다 빠름)
+MATCH_CHUNK = 12        # 한 작업이 맡는 정상 조각 수
+
 ANOM_SCALE = 0.5         # 이상 지도는 1/2 크기에서 계산 (10px/mm)
 ANOM_BLUR = 3.0          # 차이 지도 흐림(1/2 크기 px). 남는 정렬 오차·잡음 억제
 ANOM_EDGE_MM = 1.5       # 기판 가장자리는 warp 오차가 커서 뺀다
@@ -159,7 +162,7 @@ def chip_end_boxes(shape):
 # ---------------------------------------------------------------- 정렬
 def warp_raw(img, expect=None):
     """원본 -> 정면 warp. 방향(라벨)을 못 정하면 None."""
-    row, geo = di.inspect(img, expect)
+    row, geo = di.inspect(img, expect, photo=False)   # 밝기·반사 기록은 판정에 안 쓴다
     if geo["quad"] is None or not geo["oriented"]:
         return None, row, geo
     return di.warp_board(img, geo["quad"]), row, geo
@@ -278,6 +281,11 @@ class Bank:
             self.small.append(cv2.resize(hp, None, fx=ANOM_SCALE, fy=ANOM_SCALE, interpolation=cv2.INTER_AREA))
             mask |= label_mask(img)
         self.label_mask = mask
+        # 회전한 조각은 검사 때마다 만들지 않고 미리 만들어 둔다(같은 함수라 결과는 같다)
+        self.tpl_r180 = {k: [cv2.rotate(t, cv2.ROTATE_180) for t in self.tpl[k]]
+                         for k, v in rois.items() if v.get("rot180_ok")}
+        self.tpl_rot = {k: {deg: [_rot_tpl(t, deg) for t in self.tpl[k]] for deg in v.get("rot_search_deg", [])}
+                        for k, v in rois.items() if v.get("rot_search_deg")}
         tp = os.path.join(d, "thresholds.json")
         self.thr = {}
         if os.path.exists(tp):
@@ -372,7 +380,10 @@ def _best(test_g, tpls, box):
 def anomaly_map(aligned, bank, idx):
     """가장 닮은 정상과의 고주파 차이(1/2 크기). 라벨·가장자리는 0."""
     t = _small_hp(aligned)
-    d = np.min(np.stack([np.abs(t - bank.small[i]) for i in idx]), axis=0)
+    d = None                                   # 가장 닮은 정상과의 차이 = 차이의 최솟값 (쌓지 않고 바로 줄인다)
+    for i in idx:
+        e = cv2.absdiff(t, bank.small[i])
+        d = e if d is None else cv2.min(d, e)
     d = cv2.GaussianBlur(d, (0, 0), ANOM_BLUR)
     m = cv2.resize(bank.label_mask | label_mask(aligned), (d.shape[1], d.shape[0]),
                    interpolation=cv2.INTER_NEAREST)
@@ -402,6 +413,72 @@ def anomaly_blobs(d, thr, rois):
     return sorted(out, key=lambda b: -b["peak"])
 
 
+_POOL = None
+
+
+def _pool():
+    global _POOL
+    if _POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _POOL = ThreadPoolExecutor(MATCH_THREADS, thread_name_prefix="match")
+    return _POOL
+
+
+def _match_many(jobs):
+    """jobs: [(test_g, [tpl, ...], box), ...] -> 각 job 의 [(점수, 이동량), ...].
+    정상 조각을 MATCH_CHUNK 개씩 나눠 스레드로 돌린다. 계산 자체는 _match 그대로라 점수는 순차 계산과 같다."""
+    parts = []
+    for j, (tg, tpls, box) in enumerate(jobs):
+        for a in range(0, len(tpls), MATCH_CHUNK):
+            parts.append((j, a, tg, tpls[a:a + MATCH_CHUNK], box))
+    fut = [_pool().submit(lambda q: [_match(q[2], t, q[4]) for t in q[3]], q) for q in parts]
+    out = [[None] * len(jb[1]) for jb in jobs]
+    for q, f in zip(parts, fut):
+        out[q[0]][q[1]:q[1] + len(q[3])] = f.result()
+    return out
+
+
+def _pick(scores, ids):
+    """_best 와 같은 규칙: 앞에서부터 보며 더 큰 점수만 바꾼다(같으면 먼저 것)."""
+    best = (-1.0, 0.0, -1)
+    for (s, sh), i in zip(scores, ids):
+        if s > best[0]:
+            best = (s, sh, i)
+    return best
+
+
+def _presence_bank(aligned, rois, bank, idx, tc):
+    """bank 와 ROI 비교. 모든 ROI·각도의 매칭을 한꺼번에 스레드로 돌리고, 고르는 순서는 예전 반복문과 같게 한다."""
+    jobs, plan = [], []
+    for name, r in rois.items():
+        box = _box_px(r["box_mm"], tc[("hp", 0)].shape)
+        tf = roi_feat(aligned, r, tc)
+        tpls = [bank.tpl[name][i] for i in idx]
+        ids = list(idx)
+        if r.get("rot180_ok"):
+            tpls += [bank.tpl_r180[name][i] for i in idx]
+            ids += list(idx)
+        jobs.append((tf, tpls, box))
+        rot = []
+        for deg in r.get("rot_search_deg", []):
+            jobs.append((tf, [bank.tpl_rot[name][deg][i] for i in idx], box))
+            rot.append(deg)
+        plan.append((name, box, ids, rot))
+    res = _match_many(jobs)
+    out, j = {}, 0
+    for name, box, ids, rot in plan:
+        score, shift, bi = _pick(res[j], ids)
+        j += 1
+        deg_used = 0.0
+        for deg in rot:
+            s, sh, i = _pick(res[j], idx)
+            j += 1
+            if s > score:
+                score, shift, bi, deg_used = s, sh, i, deg
+        out[name] = (score, shift, bi, deg_used, box)
+    return out
+
+
 def check_warp(aligned, ref, rois, bank=None, idx=None):
     """정렬된 warp 한 장 검사. ref = bank 또는 golden 이미지. ROI별 (판정, 근거 수치) 목록 반환."""
     tg = highpass(aligned)
@@ -409,21 +486,13 @@ def check_warp(aligned, ref, rois, bank=None, idx=None):
     if bank is None:
         gg = highpass(ref)
     out = []
+    # 극성 없는 부품(rot180_ok, 폴리퓨즈 등)은 180° 돌린 정상 조각과도, 긴 부품(rot_search_deg, 칩 소켓)은
+    # 0.5~1° 돌린 조각과도 비교한다(보드마다 비뚤게 납땜된 것이 있다. 37mm 칩이면 1°에 끝이 0.6mm 어긋난다)
+    pres = _presence_bank(aligned, rois, bank, idx, tc) if bank is not None else {}
     for name, r in rois.items():
         box = _box_px(r["box_mm"], tg.shape)
         if bank is not None:
-            cand = [(i, bank.tpl[name][i]) for i in idx]
-            if r.get("rot180_ok"):
-                # 극성 없는 부품(폴리퓨즈 등)은 보드마다 각인이 180° 돌아가 있을 수 있다. 돌린 정상 조각과도 비교
-                cand += [(i, cv2.rotate(bank.tpl[name][i], cv2.ROTATE_180)) for i in idx]
-            tf = roi_feat(aligned, r, tc)
-            score, shift, bi = _best(tf, cand, box)
-            rot = 0.0
-            for deg in r.get("rot_search_deg", []):
-                # 긴 부품(칩 소켓)은 보드마다 0.5~1° 비뚤게 납땜된 것이 있다. 37mm 칩이면 1°에 끝이 0.6mm 어긋난다
-                s, sh, i = _best(tf, [(i, _rot_tpl(bank.tpl[name][i], deg)) for i in idx], box)
-                if s > score:
-                    score, shift, bi, rot = s, sh, i, deg
+            score, shift, bi, rot, box = pres[name]
             thr = bank.roi_thr(name)
         else:
             score, shift = _match(roi_feat(aligned, r, tc), roi_feat(ref, r, gc)[box[1]:box[3], box[0]:box[2]], box)
