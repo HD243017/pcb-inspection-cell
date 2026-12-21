@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}터틀봇 · PCB 검사·이송 관제{% endblock %}
+
+{% block content %}
+{% set r = d.robot %}
+
+<!-- 페이지 제목 -->
+<div class="page-head">
+  <div>
+    <div class="label">장비</div>
+    <h1 class="page-title">터틀봇 3 · Waffle Pi</h1>
+  </div>
+  <span class="pill pill-blue pill-lg" id="r-state">{{ r.state }}</span>
+</div>
+
+<!-- ================= ROW 1: ⑤ 큰 지도 + (⑥ 카메라 / ⑧ 터틀봇 정보) ================= -->
+<div class="row">
+
+  <!-- ⑤ 공정 지도 -->
+  <section class="card w-wide" aria-label="공정 지도">
+    <div class="card-head">
+      <h2 class="card-title">공정 지도</h2>
+      <span class="small muted">/map · /robot_pose</span>
+    </div>
+    <div class="card-body">
+      {% with map_size = 'map-lg' %}{% include "_map.html" %}{% endwith %}
+    </div>
+  </section>
+
+  <!-- 오른쪽 세로 묶음 -->
+  <div class="stack w-side">
+
+    <!-- ⑥ 터틀봇 카메라 -->
+    <section class="card" aria-label="터틀봇 카메라">
+      <div class="card-head">
+        <h2 class="card-title">터틀봇 카메라</h2>
+      </div>
+      <div class="card-body">
+        <div class="cam-area cam-sm">
+          <img id="cam-img" alt="터틀봇 카메라 영상" data-src="{{ cameras.turtlebot }}">
+          <div class="cam-fallback" id="cam-fallback">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            <div class="title">카메라 스트림 자리</div>
+            <div class="sub">web_video_server · /image_raw{% if not cameras.turtlebot %} · .env의 ROS_HOST가 비어 있음{% endif %}</div>
+          </div>
+          <span class="cam-live">LIVE</span>
+          <span class="cam-tag cam-tag-tr num" id="cam-time">{{ d.now[11:] }}</span>
+          <span class="cam-tag cam-tag-br">320×240 · 15fps</span>
+        </div>
+        <div class="legend">
+          <span>지연 120 ms</span>
+          <span>품질 50%</span>
+          <a href="#" class="fullscreen" id="cam-full">전체 화면</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ⑧ 터틀봇 정보 -->
+    <section class="card robot-card" aria-label="터틀봇 정보">
+      <div>
+        <div class="between small"><span class="muted">배터리</span><strong id="r-battery">{{ r.battery }}%</strong></div>
+        <div class="track thick"><div class="fill-ok" id="r-battery-bar" style="width: {{ r.battery }}%"></div></div>
+      </div>
+      <dl class="info-grid">
+        <div><dt>현재 작업</dt><dd id="r-task">{{ r.task }}</dd></div>
+        <div><dt>목적지</dt><dd id="r-dest">{{ r.destination }}</dd></div>
+        <div><dt>선속도</dt><dd><span id="r-speed">{{ r.speed }}</span> m/s</dd></div>
+        <div><dt>남은 거리</dt><dd><span id="r-remain">{{ r.remain_m }}</span> m</dd></div>
+        <div><dt>각속도</dt><dd><span id="r-angular">{{ r.angular_dps }}</span> °/s</dd></div>
+        <div><dt>통신 지연</dt><dd><span id="r-latency">{{ r.latency_ms }}</span> ms</dd></div>
+      </dl>
+      <div class="robot-actions">
+        <button type="button" class="btn" id="btn-home">대기 위치로 복귀</button>
+        <button type="button" class="btn btn-primary" id="btn-pause-robot">작업 일시정지</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ================= ROW 2: 운반 이력 (운반 1회 = 1줄, 행을 누르면 실린 기판이 펼쳐짐) ================= -->
+{% set trips = d.transport_history %}
+{% set status_pill = {'적재 중': 'pill-gray', '운반 중': 'pill-blue', '하역 대기': 'pill-orange', '완료': 'pill-green'} %}
+<section class="card" aria-label="운반 이력">
+  <div class="card-head">
+    <h2 class="card-title">운반 이력</h2>
+    <span class="small muted">오늘 {{ trips | length }}회 · 기판 {{ trips | map(attribute='boards') | map('length') | sum }}장 · 행을 누르면 실린 기판이 보여요</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table trip-table">
+      <thead>
+        <tr><th scope="col"><span class="sr-only">펼치기</span></th><th scope="col">출발</th><th scope="col">운반</th><th scope="col">판정</th><th scope="col">실은 기판</th><th scope="col">목적지</th><th scope="col">주행</th><th scope="col">하역 대기</th><th scope="col">상태</th></tr>
+      </thead>
+      <tbody>
+        {% for t in trips %}
+        {# 아직 끝나지 않은 운반(적재 중·운반 중·하역 대기)은 처음부터 펼쳐 둠 #}
+        {% set open = t.status != '완료' %}
+        <tr class="trip-row" data-trip="{{ t.trip_id }}">
+          <td class="trip-toggle-cell">
+            <button type="button" class="trip-toggle" aria-expanded="{{ 'true' if open else 'false' }}" aria-controls="trip-{{ t.trip_id }}" aria-label="운반 #{{ t.trip_id }} 실린 기판 보기">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+          </td>
+          <td class="time num">{{ t.time }}</td>
+          <td class="id">#{{ t.trip_id }}</td>
+          <td><span class="pill {{ 'pill-blue' if t.verdict == 'PASS' else 'pill-orange' }}">{{ t.verdict }}</span></td>
+          <td class="num">{{ t.boards | length }}장</td>
+          <td>{{ t.dest }}</td>
+          <td class="num">{{ t.drive }}</td>
+          <td class="num">{{ t.wait }}</td>
+          <td><span class="pill {{ status_pill.get(t.status, 'pill-gray') }}">{{ t.status }}</span></td>
+        </tr>
+        <tr class="trip-detail" id="trip-{{ t.trip_id }}" {% if not open %}hidden{% endif %}>
+          <td colspan="9">
+            <ul class="board-chips" aria-label="운반 #{{ t.trip_id }}에 실린 기판">
+              {% for b in t.boards %}
+              <li class="board-chip"><strong>{{ b.id }}</strong><span>적재 {{ b.loaded }}</span></li>
+              {% endfor %}
+            </ul>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% endblock %}

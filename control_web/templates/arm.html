@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}로봇암 · PCB 검사·이송 관제{% endblock %}
+
+{% block content %}
+{% set a = d.arm %}
+
+<!-- 페이지 제목 -->
+<div class="page-head">
+  <div>
+    <div class="label">장비</div>
+    <h1 class="page-title">로봇암 스테이션</h1>
+  </div>
+  <span class="pill pill-gray pill-lg">{{ a.state }}</span>
+</div>
+
+<!-- ================= ROW 1: 동작 상태 + 오늘 분류 ================= -->
+<div class="row">
+
+  <!-- 동작 상태 -->
+  <section class="card card-pad overview w-wide" aria-label="로봇암 동작 상태">
+    <div>
+      <h2>{{ a.message }}</h2>
+      <p>최근 작업: {{ a.last }}</p>
+    </div>
+    <ol class="steps" aria-label="분류 동작 단계">
+      {% for st in a.steps %}
+      <li class="step {{ st.state }}">
+        <div class="step-num">{{ '%02d' % loop.index }}</div>
+        <div class="step-name">{{ st.label }}</div>
+        <div class="step-sub">{{ {'done': '완료', 'active': '진행 중', 'wait': '대기'}[st.state] }}</div>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="metrics">
+      <div class="metric">
+        <div class="label label-plain">현재 제품</div>
+        <div class="metric-value">{{ a.task }}</div>
+      </div>
+      <div class="metric">
+        <div class="label label-plain">평균 분류 시간</div>
+        <div class="metric-value">{{ a.avg_sort_s }}초</div>
+      </div>
+      <div class="metric">
+        <div class="label label-plain">그리퍼</div>
+        <div class="metric-value">{{ a.gripper }}</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 오늘 분류 -->
+  <section class="card card-pad w-small sort-card" aria-label="오늘 분류">
+    <div class="label">오늘 분류</div>
+    <div class="kpi-value"><strong>{{ a.sorted_pass + a.sorted_fail }}</strong><span class="small muted">건</span></div>
+    <div>
+      <div class="between small"><span class="legend-item"><span class="dot square blue"></span>정상품 적재</span><strong>{{ a.sorted_pass }}</strong></div>
+      <div class="track"><div style="width: {{ a.sorted_pass / (a.sorted_pass + a.sorted_fail) * 100 }}%"></div></div>
+    </div>
+    <div>
+      <div class="between small"><span class="legend-item"><span class="dot square fail"></span>불량품 적재</span><strong>{{ a.sorted_fail }}</strong></div>
+      <div class="track"><div class="fill-fail" style="width: {{ a.sorted_fail / (a.sorted_pass + a.sorted_fail) * 100 }}%"></div></div>
+    </div>
+  </section>
+</div>
+
+<!-- ================= ROW 2: 분류 이력 ================= -->
+<section class="card" aria-label="분류 이력">
+  <div class="card-head">
+    <h2 class="card-title">분류 이력</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">시간</th><th scope="col">제품 ID</th><th scope="col">판정</th><th scope="col">적재 구역</th><th scope="col">소요 시간</th><th scope="col">상태</th></tr>
+      </thead>
+      <tbody>
+        {% for h in a.history %}
+        <tr>
+          <td class="time num">{{ h.time }}</td>
+          <td class="id">{{ h.id }}</td>
+          <td><span class="pill {{ 'pill-blue' if h.verdict == 'PASS' else 'pill-orange' }}">{{ h.verdict }}</span></td>
+          <td>{{ h.slot }}</td>
+          <td class="num">{{ h.duration_s }}초</td>
+          <td><span class="pill pill-green">{{ h.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% endblock %}
