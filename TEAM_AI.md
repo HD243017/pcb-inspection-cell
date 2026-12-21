@@ -57,7 +57,7 @@
 - 12/21 (브랜치 `inspection/speed-serial-ai`): 회귀 시험 `dev_tools/regress.py`, 조명 응답 확인, 배출 뒤 `/inspection/done`(`ejected` 필드, `EJECT_FAIL` 이벤트 추가), PatchCore 이상 지도 실험.
 - 남은 일: 관제 DB 저장 후 ACK 실제 확인, 지그 자리·카메라 설정 고정, 사진 서버 연결(`image_base_url`).
 
-### 사진 서버 (`photo_server/`) — 아직 시작 전
+### 사진 서버 (`photo_server/`) — 구현 및 로컬 시험 완료, 셀 PC·관제 검증 예정
 - 설계: `docs/이미지서버_설계.md`. 셀 PC `data/station_data/`를 읽기 전용으로 내보내는 작은 HTTP 서버.
 
 ### 관제 (`control_web/`) — 아직 저장소에 없음
@@ -74,7 +74,7 @@
 | 12/18 | 검사대 → 관제 | 사진 칸을 `image_file`로 표시 (`http`로 시작하면 `<img>`, 아니면 글자) | 열림 |
 | 12/18 | 검사대 → 관제 | RETEST는 결과 칸이 아니라 상태·알림으로 표시. 모르는 이벤트 code도 `level`·`msg`로 표시 | 열림 |
 | 12/21 | 검사대 → 관제 | 관제 코드를 `control_web/` 폴더로 이 저장소에 올리기. DB 비밀번호는 `.env`로 빼고 `.env.example`만 올림 | 열림 |
-| 12/21 | 검사대 → 사진 서버 | `docs/이미지서버_설계.md` 대로 `photo_server/photo_server.py` 작성 | 열림 |
+| 12/21 | 검사대 → 사진 서버 | `docs/이미지서버_설계.md` 대로 `photo_server/photo_server.py` 작성 | 완료 |
 
 ## 6. 브랜치와 PR
 
