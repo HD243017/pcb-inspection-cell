@@ -544,9 +544,9 @@ class Station:
         return True, "", gray, blue
 
     @staticmethod
-    def _write_img(path, img):
+    def _write_img(path, img, params=None):
         """다 쓴 뒤 이름을 바꾼다: 사진 서버가 반쯤 쓴 파일을 내주지 않게(docs/이미지서버_설계.md 5-3절)."""
-        ok, buf = cv2.imencode(os.path.splitext(path)[1], img)
+        ok, buf = cv2.imencode(os.path.splitext(path)[1], img, params or [])
         if not ok:
             raise IOError(f"encode failed: {path}")
         with open(path + ".tmp", "wb") as fp:
@@ -562,13 +562,15 @@ class Station:
         self._saver.submit(job)
 
     def image_file(self, rec):
-        """결과에 넣을 판정 그림 위치: image_base_url 이 있으면 URL(사진 서버), 없으면 data/ 기준 경로."""
+        """결과에 넣을 판정 그림 위치 = 사진 서버 기준 경로 "<날짜>/<파일>" (예: 20261221/153206_PCB-03_PASS_parts.jpg).
+        관제는 http://<셀 IP>:8000/ 뒤에 이 값을 붙인다(control_web/app.py inspect_image_url). 사진 서버(photo_server)는
+        station_data/ 를 뿌리로 /<날짜>/<파일> 만 내준다. image_base_url 이 있으면 그 앞에 붙여 전체 URL 로 보낸다.
+        (12/21 전에는 "station_data/<날짜>/<파일>" 이라 사진 서버 주소와 맞지 않았다)"""
         if not rec["view"]:
             return ""
+        rel = os.path.relpath(rec["view"], self.save_dir).replace("\\", "/")
         base = self.cfg.get("image_base_url", "")
-        if base:
-            return base.rstrip("/") + "/" + os.path.relpath(rec["view"], self.save_dir).replace("\\", "/")
-        return paths.rel_data(rec["view"])
+        return base.rstrip("/") + "/" + rel if base else rel
 
     def _finish(self, rec, res, img, view, anom, payload):
         day = os.path.join(self.save_dir, rec["time"][:10].replace("-", ""))
@@ -577,7 +579,8 @@ class Station:
         try:
             if view is not None:                         # 결과의 image_file 이라 먼저 쓴다 (약 5ms)
                 rec["view"] = base + "_parts.jpg"
-                self._write_img(rec["view"], view)
+                # 관제가 Wi-Fi 로 받아 보는 사진이라 200KB 이하로(관제 문서). 1372px 그대로 품질 75 = 약 180KB (기본 95 는 약 430KB)
+                self._write_img(rec["view"], view, [cv2.IMWRITE_JPEG_QUALITY, int(self.cfg.get("view_jpeg_quality", 75))])
             if img is not None:
                 rec["raw"] = base + "_raw.png"
                 self._save_later(rec["raw"], img)

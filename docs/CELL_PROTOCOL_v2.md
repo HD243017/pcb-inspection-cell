@@ -126,7 +126,7 @@ checks:
 duration_s: 2.58
 msg_id: INS-01-20261217-143244-048
 station_id: INS-01
-image_file: station_data/20261217/143244_PCB-06_FAIL_parts.jpg
+image_file: 20261217/143244_PCB-06_FAIL_parts.jpg      # 사진 서버 기준 경로. 관제가 http://<셀 IP>:8000/ 을 앞에 붙인다(12/21)
 ```
 
 셀 운영 메시지(`/cell/*`, `/fms/*`)는 셀 문서대로 `std_msgs/String` 에 JSON 을 담는다([7절](#7-셀-운영-메시지-json)). 아직 내용이 바뀌는 중이라, 다시 빌드할 필요가 없는 JSON 이 낫다.
@@ -198,6 +198,7 @@ image_file: station_data/20261217/143244_PCB-06_FAIL_parts.jpg
 1. 셀은 `InspectionResult` 를 보내고 `outbox.jsonl` 에 남긴다.
 2. DB 에 저장하는 쪽(웹 백엔드 또는 관제)은 저장한 뒤 `/inspection/ack` 로 `msg_id` 를 보낸다 (`std_msgs/String`, `data` = `"INS-01-20261217-143244-048"`).
 3. 셀은 ACK 를 받으면 outbox 에서 지운다. **5초 안에 ACK 가 없으면 같은 `msg_id` 로 다시 보낸다.** 연결이 끊겨 있으면 쌓아 두었다가 연결되면 순서대로 보낸다.
+   - **한 건씩 보낸다 (12/21, 관제 제안 `control_web/docs/검사대_결과전송_제안_20261221.md`):** 오래된 것부터 한 건 → ACK 가 오면 바로 다음 건 → 5초 안에 ACK 가 없으면 같은 건 다시 → 3번(`resend_rounds`) 보내도 없으면 맨 뒤로 미루고 다음 건(지우지 않음). 지금 보내는 건이 아닌 늦은 ACK 도 받아서 지운다.
 4. 받는 쪽은 **같은 `msg_id` 는 한 번만 저장·집계**한다. 이것으로 "같은 기판을 두 번 보내면 두 번 세어진다"(웹 문서 3절)는 문제가 없어진다.
 
 - ACK 를 누가 보낼지(웹 / 관제 백엔드)는 [10절](#10-정할-것)에서 정한다. 웹은 rosbridge 로 발행할 수 있다.
@@ -287,7 +288,7 @@ image_file: station_data/20261217/143244_PCB-06_FAIL_parts.jpg
 | `INSPECT_ERROR` | ins | 검사 중 프로그램 오류 (RETEST `error:...`) |
 | `RETEST` | ins | 그 밖의 RETEST (기판 외곽 불일치 등) |
 | `EJECT_FAIL` | ins | 배출 장치(서보)가 기판을 밀어내지 못함. `/inspection/done` 을 보내지 않고 작업자를 부른다 (배출 장치는 아직 없음) |
-| `OUTBOX_FULL` | cell | ACK 없는 결과가 한도(기본 200건)를 넘어 오래된 것부터 재전송 중단(셀 CSV·사진에는 남음) |
+| `OUTBOX_FULL` | cell | ACK 없는 결과가 한도(기본 2000건, 12/21 200에서 늘림)를 넘어 오래된 것부터 재전송 중단(셀 CSV·사진에는 남음) |
 
 ---
 

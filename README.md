@@ -20,8 +20,8 @@ pcb_testing/
 ├─ cell_link/           ★ 관제 통신 — 셀 PC → 관제 PC (ROS2 + rosbridge 9090)
 │   ├─ station_link.py      결과·상태 발행, ACK 받기, outbox 재전송, 비상 정지 받기
 │   └─ ros2_ws/src/pcb_interfaces/   메시지 정의 .msg 4개
-├─ photo_server/        ★ 사진 서버 — 셀 PC → 관제 브라우저 (아직 없음)   담당: 사진 서버 팀원
-├─ control_web/         ★ 관제 — 관제 PC(Windows) Flask·웹·DB (아직 저장소에 없음)   담당: 관제 팀원
+├─ photo_server/        ★ 사진 서버 — 셀 PC → 관제 브라우저 (포트 8000, /<날짜>/<파일>)   담당: 사진 서버 팀원
+├─ control_web/         ★ 관제 — 관제 PC(Windows) Flask·웹·DB (결과 DB 저장 후 ACK)   담당: 관제 팀원
 ├─ sim/                 관제 연결 시험 — 검사대 없이 결과 흉내 (cell_sim, fms_mock, ws_client_check)
 ├─ data/                실행하면 쌓이는 것: 결과·사진·기록 (git 제외, data/README.md)
 ├─ dev_tools/           개발 때 쓴 실험·측정·분석 스크립트 (운용에는 안 씀)

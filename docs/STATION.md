@@ -40,8 +40,10 @@ cd ~/Desktop/pcb_testing && bash start_cell.sh
 | `retest_limit` | 2 | 같은 기판이 연속 이만큼 RETEST면 자동 재검사를 멈추고 `RETEST_LIMIT`로 작업자를 부른다 |
 | `link` | `ros2` | `ros2` / `offline`. ROS2를 못 쓰면 자동으로 `offline`이 되고, 결과는 outbox에 쌓인다 |
 | `ack_timeout_s` | 5.0 | ACK가 없으면 다시 보내는 간격(초). **0이면 다시 보내지 않는다**(관제 DB가 없을 때 시험용) |
-| `outbox_max` | 200 | ACK를 기다리는 결과 최대 수. 넘치면 오래된 것부터 재전송을 멈추고 `OUTBOX_FULL` |
-| `image_base_url` | `""` | 사진 서버가 생기면 `http://192.168.0.7:8000/`. 비어 있으면 `image_file`은 `station_data/...` 경로 |
+| `outbox_max` | 2000 | ACK를 기다리는 결과 최대 수(12/21 관제 요청으로 200 -> 2000, 파일 약 4MB). 넘치면 오래된 것부터 재전송을 멈추고 `OUTBOX_FULL` |
+| `view_jpeg_quality` | (없음 = 75) | 판정 그림 `_parts.jpg`(관제가 보는 사진) JPEG 품질. 75 = 약 180KB (관제 요청 200KB 이하, 기본 95 는 약 430KB) |
+| `resend_rounds` | 3 | 결과는 **한 건씩** 보낸다(관제 제안 12/21): 오래된 것부터, ACK 가 오면 바로 다음 건, `ack_timeout_s` 안에 ACK 가 없으면 같은 건 다시, 이 횟수만큼 보내도 없으면 맨 뒤로 미룸(지우지 않음). 늦게 온 ACK 도 받는다 |
+| `image_base_url` | `""` | 비워 두면 `image_file`은 사진 서버 기준 경로 `<날짜>/<파일>`(관제가 `http://<셀 IP>:8000/`을 붙임, 12/21 관제와 맞춤). 값을 넣으면 그 뒤에 붙인 전체 URL |
 | `light_on_id` | `true` | 라벨을 읽으면 조명 켜기 (자동 시작도 이것을 쓴다) |
 | `id_check_hz`, `id_on_frames`, `id_off_frames` | 4, 2, 6 | 라벨 감시: 초당 4번 읽고, 2번 연속이면 "있음", 6번 연속(약 1.5초) 없으면 "뺌" |
 | `led_on`, `led_off`, `led_keepalive_s` | `b1`, `0`, 3.0 | 아두이노 명령. 아두이노는 10초 동안 명령이 없으면 스스로 끄므로 3초마다 다시 보낸다 |

@@ -26,6 +26,7 @@
  "trigger_mode": "id",
  "auto_start_delay_s": 1.0,
  "retest_limit": 2,
- "outbox_max": 200,
- "eject_mode": "none"
+ "outbox_max": 2000,
+ "eject_mode": "none",
+ "resend_rounds": 3
 }

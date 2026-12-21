@@ -55,7 +55,8 @@ class BaseLink:
         self.on_estop = on_estop or (lambda stop: None)
         self.outbox_path = outbox_path
         self.lock = threading.Lock()
-        self.pending = OrderedDict()           # msg_id -> {"msg": 결과 dict, "last": 보낸 시각, "tries": n} (오래된 것부터)
+        self.pending = OrderedDict()           # msg_id -> {"msg": 결과 dict, "last": 보낸 시각, "tries": n, "round": n} (오래된 것부터)
+        self.inflight = None                   # 지금 ACK 를 기다리는 msg_id (한 번에 한 건, 관제 제안 12/21)
         self.sent_ok = 0
         self.dropped = 0
         self.last_error = ""
@@ -84,7 +85,11 @@ class BaseLink:
         return float(self.cfg.get("ack_timeout_s", 5.0))
 
     def outbox_max(self):
-        return int(self.cfg.get("outbox_max", 200))
+        return int(self.cfg.get("outbox_max", 2000))
+
+    def max_tries(self):
+        """같은 결과를 이만큼 보내도 ACK 가 없으면 맨 뒤로 미룬다(지우지 않음). 한 건 때문에 뒤가 막히지 않게"""
+        return int(self.cfg.get("resend_rounds", 3))
 
     # ---- 저장 후 전송 (store-and-forward)
     def _load_outbox(self):
@@ -97,7 +102,7 @@ class BaseLink:
                 except ValueError:
                     continue
                 if isinstance(m, dict) and m.get("msg_id") and m.get("verdict") in ("PASS", "FAIL"):
-                    self.pending[m["msg_id"]] = {"msg": m, "last": 0.0, "tries": 0}
+                    self.pending[m["msg_id"]] = {"msg": m, "last": 0.0, "tries": 0, "round": 0}
 
     def _save_outbox(self):
         tmp = self.outbox_path + ".tmp"
@@ -109,10 +114,12 @@ class BaseLink:
     def send_result(self, msg):
         """PASS/FAIL 결과 1건. 반환: 한도를 넘어 재전송을 멈춘 옛 결과 수."""
         with self.lock:
-            self.pending[msg["msg_id"]] = {"msg": msg, "last": 0.0, "tries": 0}
+            self.pending[msg["msg_id"]] = {"msg": msg, "last": 0.0, "tries": 0, "round": 0}
             drop = 0
             while len(self.pending) > self.outbox_max():
-                self.pending.popitem(last=False)
+                k, _ = self.pending.popitem(last=False)
+                if k == self.inflight:
+                    self.inflight = None
                 drop += 1
             self.dropped += drop
             self._save_outbox()
@@ -121,34 +128,63 @@ class BaseLink:
             self.tlog(f"outbox 가득 참: 오래된 결과 {drop}건 재전송 멈춤")
         if not self.connected():
             self.tlog(f"연결 없음 -> outbox 에 보관 (ACK 대기 {len(self.pending)}건)")
-        self.pump(force=msg["msg_id"])
+        elif not self.has_reader():
+            self.tlog(f"받는 쪽(관제) 없음 -> outbox 에 보관, 붙으면 한 건씩 보냄 (ACK 대기 {len(self.pending)}건)")
+        self.pump()
         return drop
 
     def ack(self, msg_id):
+        """ACK = 관제가 DB 에 저장했음. 지금 보내는 건이 아니어도(늦게 온 ACK) outbox 에 있으면 지운다.
+        지금 보내던 건이면 기다리지 않고 바로 다음 건을 보낸다."""
         with self.lock:
             hit = self.pending.pop(msg_id, None) is not None
             if hit:
                 self.sent_ok += 1
                 self._save_outbox()
+            if msg_id == self.inflight:
+                self.inflight = None
             left = len(self.pending)
         self.tlog(f"ACK 받음  {msg_id}  (DB 저장 확인, ACK 대기 {left}건)" if hit
                   else f"ACK 받음  {msg_id}  (이미 처리했거나 모르는 msg_id, 무시)")
+        if hit:
+            self.pump()
         return hit
 
-    def pump(self, force=None):
-        """처음 보내는 결과(force)와, ACK 없이 resend_s 가 지난 결과를 보낸다. heartbeat 가 1초마다 부른다."""
-        if not self.connected():
+    def pump(self):
+        """outbox 를 한 건씩 보낸다 (관제 제안 12/21, control_web/docs/검사대_결과전송_제안_20261221.md).
+        ① 오래된 것부터 한 건 ② ACK 가 오면 바로 다음 건 ③ resend_s 안에 ACK 가 없으면 같은 건을 다시
+        ④ max_tries 번 보내도 없으면 맨 뒤로 미루고 다음 건(지우지 않음) ⑤ 늦게 온 ACK 도 받는다(ack()).
+        resend_s 가 0 이면(시험용) 다시 보내지 않고 새 결과를 한 번씩만 보낸다. heartbeat 가 1초마다 부른다."""
+        if not self.connected() or not self.has_reader():
             return
         now, rs = time.time(), self.resend_s()
         with self.lock:
-            due = [p for k, p in self.pending.items()
-                   if k == force or p["tries"] == 0 or (rs > 0 and now - p["last"] >= rs)]
+            if rs <= 0:
+                due = [p for p in self.pending.values() if p["tries"] == 0]
+            else:
+                due = []
+                if self.inflight is not None and self.inflight not in self.pending:
+                    self.inflight = None               # 한도를 넘어 빠진 건
+                p = self.pending.get(self.inflight) if self.inflight else None
+                if p is not None and now - p["last"] >= rs:
+                    if p["round"] >= self.max_tries():
+                        self.pending.move_to_end(self.inflight)
+                        p["round"] = 0
+                        self.tlog(f"ACK 없음 {self.max_tries()}번 -> 맨 뒤로 미룸  {self.inflight}  (지우지 않음)")
+                        self.inflight, p = None, None
+                    else:
+                        due = [p]
+                if self.inflight is None and self.pending:
+                    self.inflight = next(iter(self.pending))
+                    p = self.pending[self.inflight]
+                    due = [p]
         for p in due:
             if self._publish_result(p["msg"]):
-                p["last"], p["tries"] = now, p["tries"] + 1
+                p["last"], p["tries"], p["round"] = now, p["tries"] + 1, p.get("round", 0) + 1
                 if p["tries"] > 1:
                     self.tlog(f"재전송 {p['tries'] - 1}회  {p['msg']['msg_id']}  (ACK 없음, {rs:.0f}초마다)")
             else:
+                p["last"] = now                    # 실패해도 resend_s 뒤에 다시
                 self.tlog(f"보내기 실패  {p['msg']['msg_id']}  {self.last_error}")
 
     # ---- 다시 보내지 않는 것 (다음 것이 덮는다)
@@ -178,6 +214,9 @@ class BaseLink:
     def connected(self):
         return False
 
+    def has_reader(self):
+        return True
+
     def _publish_result(self, msg):
         return False
 
@@ -192,7 +231,7 @@ class BaseLink:
 
     def info(self):
         with self.lock:
-            return {"link": self.name, "connected": self.connected(), "pending": len(self.pending),
+            return {"link": self.name, "connected": self.connected(), "pending": len(self.pending), "inflight": self.inflight,
                     "acked": self.sent_ok, "dropped": self.dropped, "error": self.last_error,
                     "resend_s": self.resend_s()}
 
@@ -261,6 +300,14 @@ class Ros2Link(BaseLink):
 
     def connected(self):
         return self._running and self._rclpy.ok()
+
+    def has_reader(self):
+        """결과 토픽을 받는 쪽(관제 서버가 붙은 rosbridge 등)이 있는가. 없으면 보내 봐야 허공이라 시도 횟수를 쓰지 않는다
+        (12/21 시험: 관제가 꺼진 동안 첫 건이 3번 '보내져' 맨 뒤로 밀렸다)"""
+        try:
+            return self.p_result.get_subscription_count() > 0
+        except Exception:                      # noqa: BLE001
+            return True
 
     # ---- dict -> 메시지
     def _stamp(self, msg, t):
