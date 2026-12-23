@@ -56,7 +56,8 @@
 - 셀 PC 안에서 rosbridge → 웹소켓 수신까지 확인했다. 관제 화면에 결과 표시도 확인했다(12/18).
 - 12/21 (브랜치 `inspection/speed-serial-ai`): 회귀 시험 `dev_tools/regress.py`, 조명 응답 확인, 배출 뒤 `/inspection/done`(`ejected` 필드, `EJECT_FAIL` 이벤트 추가), PatchCore 이상 지도 실험.
 - 12/21 합침: 사진 서버·관제 브랜치. `image_file` 을 사진 서버 기준 경로 `<날짜>/<파일>` 로 바꿈(전에는 `station_data/...` 라 사진 서버에서 404). 판정 그림 품질 75(약 180KB, 관제 요청 200KB 이하).
-- 남은 일: 관제 PC 에서 실제 ACK·사진 확인(셀 PC 에서 사진 서버 켜기), 지그 자리·카메라 설정 고정.
+- 12/22 관제 PC 와 실제 시험: 결과 → DB 저장 → ACK, 관제 PC 에서 사진 받기(200), 같은 `msg_id` 3번 재전송에도 이력 1건. 비상 정지는 셀 쪽만 확인(셀 PC 에서 신호를 보냄). `image_file` 은 `image_base_url` 을 넣어 전체 URL 로 보낸다.
+- 남은 일: 로봇암 연결(`/inspection/trigger`, `/inspection/done`, `trigger_mode: arm`), 셀 PC IP 고정, 지그 자리·카메라 설정 고정.
 
 ### 사진 서버 (`photo_server/`) — 구현 및 로컬 시험 완료, 셀 PC·관제 검증 예정
 - 설계: `docs/이미지서버_설계.md`. 셀 PC `data/station_data/`를 읽기 전용으로 내보내는 작은 HTTP 서버.
@@ -79,7 +80,9 @@
 | 12/21 | 검사대 → 관제 | 관제 코드를 `control_web/` 폴더로 이 저장소에 올리기. DB 비밀번호는 `.env`로 빼고 `.env.example`만 올림 | 완료 (12/21) |
 | 12/21 | 검사대 → 사진 서버 | `docs/이미지서버_설계.md` 대로 `photo_server/photo_server.py` 작성 | 완료 |
 | 12/21 | 관제 → 검사대 | 밀린 결과를 한꺼번에 재전송하지 말고, 한 건 보내고 ACK를 받으면 다음 건 보내기. `outbox_max` 200건을 늘릴 수 있는지 회신 (`control_web/docs/검사대_결과전송_제안_20261221.md`) | 완료 (12/21): 제안 규칙 ①~⑤ 그대로(5초, 3번 뒤 미룸, `resend_rounds`), `outbox_max` 2000. 추가로 결과 토픽을 받는 쪽이 없으면(관제 꺼짐) 보내지 않고 기다림. 실제 `ros_bridge.py`+가짜 DB 로 시험: 관제 꺼짐 3건 → 켜면 순서대로 저장, DB 꺼짐 → 지우지 않고 DB 켜면 저장 |
-| 12/21 | 검사대 → 관제 | `image_file` 이 이제 `<날짜>/<파일>`(예 `20261221/164034_PCB-06_PASS_parts.jpg`). 지금 `inspect_image_url()` 규칙 그대로 맞음. 비상 정지 버튼을 `/emergency_stop`(Bool, `latch: true`)에 연결 | 열림 |
+| 12/21 | 검사대 → 관제 | `image_file` 이 이제 `<날짜>/<파일>`(예 `20261221/164034_PCB-06_PASS_parts.jpg`). 지금 `inspect_image_url()` 규칙 그대로 맞음 | 완료 (12/22): 관제 PC 에서 도는 버전이 `http` 주소만 사진으로 띄워서 전체 URL 로 보냄 |
+| 12/22 | 검사대 → 관제 | 비상 정지 버튼을 `/emergency_stop`(`std_msgs/msg/Bool`, `latch: true`, 정지 `true`·해제 `false`)에 연결. 지금은 눌러도 검사대가 멈추지 않음 | 열림 |
+| 12/22 | 검사대 → 관제 | 관제 PC 에서 도는 코드가 저장소의 `control_web/` 과 다름(`dashboard.js` 등). 최신 코드를 올리기 | 열림 |
 | 12/21 | 관제 → 검사대 | 최상위 `README.md`의 `control_web/` 설명에서 "아직 저장소에 없음" 고치기 | 완료 (12/21) |
 
 ## 6. 브랜치와 PR
